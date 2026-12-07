@@ -8,7 +8,6 @@ import '../../services/session_service_local.dart';
 import '../../services/cart_activity_service.dart';
 import '../../services/mock_data_service.dart';
 import '../../widgets/brand_logo.dart';
-import '../../widgets/server_sync_dialog.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -17,6 +16,7 @@ class AdminDashboard extends StatefulWidget {
 }
 
 class _AdminDashboardState extends State<AdminDashboard> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   int _selectedIndex = 0;
 
   @override
@@ -25,16 +25,32 @@ class _AdminDashboardState extends State<AdminDashboard> {
       return const Scaffold(body: Center(child: Text('Access denied')));
     }
     final isWide = MediaQuery.of(context).size.width > 800;
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F1EB),
-      body: Row(children: [
-        if (isWide) _buildSidebar(),
-        Expanded(child: _getView()),
-      ]),
-      drawer: isWide ? null : Drawer(child: _buildSidebar()),
-      appBar: isWide ? null : AppBar(
-        title: Text('Admin Panel', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w600)),
-        backgroundColor: AppTheme.surfaceWhite),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+          _scaffoldKey.currentState?.closeDrawer();
+          return;
+        }
+        if (_selectedIndex != 0) {
+          setState(() => _selectedIndex = 0);
+          return;
+        }
+        Navigator.of(context).pop();
+      },
+      child: Scaffold(
+        key: _scaffoldKey,
+        backgroundColor: const Color(0xFFF5F1EB),
+        body: Row(children: [
+          if (isWide) _buildSidebar(isWide: true),
+          Expanded(child: _getView()),
+        ]),
+        drawer: isWide ? null : Drawer(child: _buildSidebar(isWide: false)),
+        appBar: isWide ? null : AppBar(
+          title: Text('Admin Panel', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w600)),
+          backgroundColor: AppTheme.surfaceWhite),
+      ),
     );
   }
 
@@ -48,7 +64,13 @@ class _AdminDashboardState extends State<AdminDashboard> {
     }
   }
 
-  Widget _buildSidebar() {
+  Widget _buildSidebar({required bool isWide}) {
+    void closeDrawerIfNeeded() {
+      if (!isWide && (_scaffoldKey.currentState?.isDrawerOpen ?? false)) {
+        _scaffoldKey.currentState?.closeDrawer();
+      }
+    }
+
     return Container(width: 250, color: const Color(0xFF1A1A2E),
       child: Column(children: [
         const SizedBox(height: 40),
@@ -61,20 +83,37 @@ class _AdminDashboardState extends State<AdminDashboard> {
         ListTile(
           leading: const Icon(Icons.diamond_outlined, color: AppTheme.primaryGold),
           title: Text('My Products', style: GoogleFonts.inter(fontSize: 14, color: Colors.white)),
-          onTap: () => Navigator.pushNamed(context, '/manage-products'),
+          onTap: () {
+            closeDrawerIfNeeded();
+            Navigator.pushNamed(context, '/manage-products');
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.photo_library_outlined, color: AppTheme.primaryGold),
+          title: Text('Bulk Add Photos', style: GoogleFonts.inter(fontSize: 14, color: Colors.white)),
+          onTap: () {
+            closeDrawerIfNeeded();
+            Navigator.pushNamed(context, '/bulk-add-products');
+          },
         ),
         ListTile(
           leading: const Icon(Icons.upload_file_outlined, color: AppTheme.primaryGold),
           title: Text('Import CSV', style: GoogleFonts.inter(fontSize: 14, color: Colors.white)),
-          onTap: () => Navigator.pushNamed(context, '/import-products'),
+          onTap: () {
+            closeDrawerIfNeeded();
+            Navigator.pushNamed(context, '/import-products');
+          },
         ),
-        _sidebarItem(0, Icons.dashboard_outlined, 'Dashboard'),
-        _sidebarItem(1, Icons.people_outlined, 'Users & Sessions'),
-        _sidebarItem(2, Icons.shopping_cart_outlined, 'Cart Activity'),
-        _sidebarItem(3, Icons.receipt_long_outlined, 'Enquiries'),
+        _sidebarItem(0, Icons.dashboard_outlined, 'Dashboard', onTap: closeDrawerIfNeeded),
+        _sidebarItem(1, Icons.people_outlined, 'Users & Sessions', onTap: closeDrawerIfNeeded),
+        _sidebarItem(2, Icons.shopping_cart_outlined, 'Cart Activity', onTap: closeDrawerIfNeeded),
+        _sidebarItem(3, Icons.receipt_long_outlined, 'Enquiries', onTap: closeDrawerIfNeeded),
         const Spacer(),
         Padding(padding: const EdgeInsets.all(16), child: SizedBox(width: double.infinity,
-          child: OutlinedButton.icon(onPressed: () => Navigator.pop(context),
+          child: OutlinedButton.icon(onPressed: () {
+            closeDrawerIfNeeded();
+            Navigator.pop(context);
+          },
             icon: const Icon(Icons.arrow_back, size: 16), label: const Text('Back to App'),
             style: OutlinedButton.styleFrom(foregroundColor: AppTheme.lightGold,
               side: BorderSide(color: AppTheme.lightGold.withValues(alpha: 0.3)),
@@ -84,9 +123,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
-  Widget _sidebarItem(int index, IconData icon, String label) {
+  Widget _sidebarItem(int index, IconData icon, String label, {VoidCallback? onTap}) {
     final isActive = _selectedIndex == index;
-    return GestureDetector(onTap: () => setState(() => _selectedIndex = index),
+    return GestureDetector(onTap: () {
+      onTap?.call();
+      setState(() => _selectedIndex = index);
+    },
       child: Container(margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
@@ -111,9 +153,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
         const SizedBox(height: 16),
         Wrap(spacing: 10, runSpacing: 10, children: [
           ElevatedButton.icon(
-            onPressed: () => Navigator.pushNamed(context, '/import-products'),
-            icon: const Icon(Icons.upload_file_outlined, size: 18),
-            label: const Text('Import CSV'),
+            onPressed: () => Navigator.pushNamed(context, '/bulk-add-products'),
+            icon: const Icon(Icons.photo_library_outlined, size: 18),
+            label: const Text('Bulk Add Photos'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primaryGold,
               foregroundColor: Colors.white,
@@ -131,17 +173,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
             ),
           ),
           OutlinedButton.icon(
-            onPressed: () async {
-              final ok = await syncAllServices(context);
-              if (context.mounted) {
-                _showSnack(ok ? 'Synced latest data from PC server' : 'PC sync server not connected');
-              }
-            },
-            icon: const Icon(Icons.sync, size: 18),
-            label: const Text('Sync Now'),
+            onPressed: () => Navigator.pushNamed(context, '/import-products'),
+            icon: const Icon(Icons.upload_file_outlined, size: 18),
+            label: const Text('Import CSV'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppTheme.accentEmerald,
-              side: const BorderSide(color: AppTheme.accentEmerald),
+              foregroundColor: AppTheme.primaryGold,
+              side: const BorderSide(color: AppTheme.primaryGold),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
             ),
           ),
@@ -233,7 +270,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         status == 'Expired' ? const Color(0xFF856404) : AppTheme.errorRed))),
                 title: Text('${user.firstName} ${user.lastName}', style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 14)),
                 subtitle: Row(children: [
-                  Text(user.phone, style: GoogleFonts.inter(fontSize: 12, color: AppTheme.textLight)),
+                  Flexible(child: Text(user.phone, style: GoogleFonts.inter(fontSize: 12, color: AppTheme.textLight), overflow: TextOverflow.ellipsis)),
                   const SizedBox(width: 8),
                   _statusChip(status),
                 ]),
@@ -249,7 +286,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     Row(children: [
                       Icon(Icons.location_on_outlined, size: 14, color: AppTheme.textLight),
                       const SizedBox(width: 6),
-                      Text(user.address ?? 'No address', style: GoogleFonts.inter(fontSize: 13, color: AppTheme.textMedium)),
+                      Expanded(child: Text(user.address ?? 'No address', style: GoogleFonts.inter(fontSize: 13, color: AppTheme.textMedium))),
                     ]),
                     const SizedBox(height: 4),
                     Row(children: [

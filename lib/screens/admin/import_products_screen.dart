@@ -4,27 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:image/image.dart' as img;
 import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/catalog_store.dart';
 import '../../services/csv_import.dart';
+import '../../services/local_image_storage.dart';
 import '../../services/mock_data_service.dart';
-
-/// Shrinks a photo so that many of them fit on the phone.
-String? _shrink(Uint8List bytes) {
-  final decoded = img.decodeImage(bytes);
-  if (decoded == null) return null;
-  var picture = img.bakeOrientation(decoded);
-  if (picture.width > 900 || picture.height > 900) {
-    picture = picture.width >= picture.height
-        ? img.copyResize(picture, width: 900)
-        : img.copyResize(picture, height: 900);
-  }
-  return 'data:image/jpeg;base64,${base64Encode(img.encodeJpg(picture, quality: 70))}';
-}
 
 /// Add many products at once from an Excel/CSV file or pasted spreadsheet data.
 class ImportProductsScreen extends StatefulWidget {
@@ -220,6 +207,25 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
     return _photosByStem[stem];
   }
 
+  /// Auto-matches local photos named `<designCode>.jpg` or `<designCode>_1.jpg`
+  /// when the CSV `photo` column is left empty.
+  List<XFile> _matchPhotosByDesignCode(String code) {
+    final cleanCode = code.trim().toLowerCase();
+    if (cleanCode.isEmpty) return const [];
+    final matched = <XFile>[];
+    for (final entry in _photosByName.entries) {
+      final name = entry.key;
+      final dot = name.lastIndexOf('.');
+      final stem = dot > 0 ? name.substring(0, dot) : name;
+      if (stem == cleanCode ||
+          stem.startsWith('${cleanCode}_') ||
+          stem.startsWith('$cleanCode-')) {
+        matched.add(entry.value);
+      }
+    }
+    return matched;
+  }
+
   /// Photo names written in the CSV that have not been selected yet.
   Set<String> get _missing => {
         for (final row in _csv?.rows ?? const <CsvRow>[])
@@ -269,19 +275,36 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
         }
 
         final images = <String>[];
-        for (final name in row.photos) {
-          if (_isLink(name)) {
-            images.add(name);
-            continue;
+        if (row.photos.isNotEmpty) {
+          for (final name in row.photos) {
+            if (_isLink(name)) {
+              images.add(name);
+              continue;
+            }
+            final file = _matchLocalPhoto(name);
+            if (file == null) continue;
+            final cacheKey = file.name.toLowerCase();
+            if (!cache.containsKey(cacheKey)) {
+              cache[cacheKey] = await LocalImageStorage.savePhoto(
+                await file.readAsBytes(),
+                prefix: 'csv_$stamp',
+              );
+            }
+            final saved = cache[cacheKey];
+            if (saved != null) images.add(saved);
           }
-          final file = _matchLocalPhoto(name);
-          if (file == null) continue;
-          final cacheKey = file.name.toLowerCase();
-          if (!cache.containsKey(cacheKey)) {
-            cache[cacheKey] = await compute(_shrink, await file.readAsBytes());
+        } else if (row.code.isNotEmpty) {
+          for (final file in _matchPhotosByDesignCode(row.code)) {
+            final cacheKey = file.name.toLowerCase();
+            if (!cache.containsKey(cacheKey)) {
+              cache[cacheKey] = await LocalImageStorage.savePhoto(
+                await file.readAsBytes(),
+                prefix: 'csv_$stamp',
+              );
+            }
+            final saved = cache[cacheKey];
+            if (saved != null) images.add(saved);
           }
-          final data = cache[cacheKey];
-          if (data != null) images.add(data);
         }
 
         String? subId;
@@ -333,8 +356,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
       final ok = await store.saveProducts(products);
       if (!mounted) return;
       if (!ok) {
-        _say('Could not save. Storage is full — try using image URLs or fewer local photos.',
-            isError: true);
+        _say('Could not save products to local database.', isError: true);
         return;
       }
 
@@ -400,7 +422,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
             _stepCard(
               step: '1',
               title: 'Prepare your spreadsheet',
-              subtitle: 'Only "name" and "category" columns are required. Put website or Google Drive photo links in "photo", or attach photo files in Step 3.',
+              subtitle: 'Only "name" and "category" columns are required. Leave "photo" blank if you name your image files after the Design Code (e.g. JH-101.jpg).',
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   width: double.infinity,
@@ -472,7 +494,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
             _stepCard(
               step: '3',
               title: 'Attach local photos (optional)',
-              subtitle: 'Skip this if your CSV already has https:// image URLs.',
+              subtitle: 'Skip this if your CSV already has https:// image URLs. Photos named <design code>.jpg auto-match automatically.',
               child: _actionButton(
                 Icons.photo_library_outlined,
                 _photosByName.isEmpty
@@ -593,7 +615,8 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
 
   Widget _previewRow(CsvRow row, List<ProductModel> existing) {
     final isUpdate = _findExisting(row.code, existing) != null;
-    final hasReadyPhoto = row.photos.any((p) => _isLink(p) || _matchLocalPhoto(p) != null);
+    final hasReadyPhoto = row.photos.any((p) => _isLink(p) || _matchLocalPhoto(p) != null) ||
+        (row.photos.isEmpty && _matchPhotosByDesignCode(row.code).isNotEmpty);
     final details = [
       row.category,
       if (row.code.isNotEmpty) row.code,

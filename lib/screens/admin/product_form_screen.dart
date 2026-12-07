@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,6 +6,7 @@ import '../../config/theme.dart';
 import '../../models/product_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/catalog_store.dart';
+import '../../services/local_image_storage.dart';
 import '../../widgets/app_image.dart';
 
 /// Add or edit a product. Only a photo, a name and a category are needed.
@@ -88,9 +88,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           break;
         }
         final bytes = await file.readAsBytes();
-        final type = file.mimeType ?? 'image/jpeg';
-        _photos.add('data:$type;base64,${base64Encode(bytes)}');
-        _changed = true;
+        final savedPath = await LocalImageStorage.savePhoto(bytes, prefix: 'prod');
+        if (savedPath != null) {
+          _photos.add(savedPath);
+          _changed = true;
+        }
       }
       if (mounted) setState(() {});
     } catch (e) {

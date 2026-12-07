@@ -44,12 +44,15 @@ class _SearchScreenState extends State<SearchScreen> {
             hintText: 'Search designs, codes, categories...',
             hintStyle: GoogleFonts.inter(fontSize: 14, color: AppTheme.textLight),
             border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(vertical: 12)),
-          onChanged: (val) => context.read<CatalogProvider>().searchProducts(val),
+          onChanged: (val) {
+            setState(() {});
+            context.read<CatalogProvider>().searchProducts(val);
+          },
         ),
         actions: [
           if (_controller.text.isNotEmpty)
             IconButton(icon: const Icon(Icons.clear, size: 20), onPressed: () {
-              _controller.clear();
+              setState(() => _controller.clear());
               context.read<CatalogProvider>().searchProducts('');
             }),
         ],

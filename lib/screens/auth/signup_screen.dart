@@ -4,7 +4,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../services/session_service_local.dart';
-import '../../services/sync_client.dart';
 import '../../widgets/brand_logo.dart';
 
 class SignupScreen extends StatefulWidget {
@@ -50,11 +49,6 @@ class _SignupScreenState extends State<SignupScreen> with SingleTickerProviderSt
     final phoneNumber = '$_countryCode${_phoneCtrl.text}';
     final session = context.read<SessionService>();
 
-    if (SyncClient.instance.isConfigured) {
-      await session.syncFromServer();
-      if (!mounted) return;
-    }
-
     // Check if already registered
     if (session.isRegistered(phoneNumber)) {
       setState(() => _isSubmitting = false);
@@ -98,7 +92,11 @@ class _SignupScreenState extends State<SignupScreen> with SingleTickerProviderSt
             SizedBox(width: double.infinity, child: ElevatedButton(
               onPressed: () {
                 Navigator.of(ctx).pop();
-                Navigator.of(context).pushReplacementNamed('/login');
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  Navigator.of(context).pushReplacementNamed('/login');
+                }
               },
               style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryGold, foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -203,7 +201,13 @@ class _SignupScreenState extends State<SignupScreen> with SingleTickerProviderSt
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Text('Already registered? ', style: GoogleFonts.inter(fontSize: 13, color: Colors.white38)),
                   GestureDetector(
-                    onTap: () => Navigator.pushReplacementNamed(context, '/login'),
+                    onTap: () {
+                      if (Navigator.of(context).canPop()) {
+                        Navigator.of(context).pop();
+                      } else {
+                        Navigator.pushReplacementNamed(context, '/login');
+                      }
+                    },
                     child: Text('Login', style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primaryGold))),
                 ]),
                 const SizedBox(height: 40),

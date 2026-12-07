@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'cart_item_model.dart';
 
 enum EnquiryStatus { pending, inProgress, completed, rejected }
@@ -32,19 +31,16 @@ class EnquiryModel {
     this.updatedAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
-  factory EnquiryModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory EnquiryModel.fromMap(Map<String, dynamic> data) {
     return EnquiryModel(
-      id: doc.id,
+      id: data['id'] ?? '',
       userId: data['userId'] ?? '',
       userName: data['userName'] ?? '',
       userPhone: data['userPhone'] ?? '',
       businessName: data['businessName'] ?? '',
-      items: (data['items'] as List<dynamic>?)
-              ?.map((item) =>
-                  CartItemModel.fromMap(item as Map<String, dynamic>))
-              .toList() ??
-          [],
+      items: (data['items'] as List<dynamic>? ?? const [])
+          .map((item) => CartItemModel.fromMap(Map<String, dynamic>.from(item as Map)))
+          .toList(),
       notes: data['notes'],
       deliveryTimeline: data['deliveryTimeline'],
       status: EnquiryStatus.values.firstWhere(
@@ -52,13 +48,18 @@ class EnquiryModel {
         orElse: () => EnquiryStatus.pending,
       ),
       adminNotes: data['adminNotes'],
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      createdAt: data['createdAt'] != null
+          ? DateTime.tryParse(data['createdAt'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      updatedAt: data['updatedAt'] != null
+          ? DateTime.tryParse(data['updatedAt'].toString())
+          : null,
     );
   }
 
-  Map<String, dynamic> toFirestore() {
+  Map<String, dynamic> toMap() {
     return {
+      'id': id,
       'userId': userId,
       'userName': userName,
       'userPhone': userPhone,
@@ -68,10 +69,8 @@ class EnquiryModel {
       'deliveryTimeline': deliveryTimeline,
       'status': status.name,
       'adminNotes': adminNotes,
-      'createdAt': Timestamp.fromDate(createdAt),
-      'updatedAt': updatedAt != null
-          ? Timestamp.fromDate(updatedAt!)
-          : FieldValue.serverTimestamp(),
+      'createdAt': createdAt.toIso8601String(),
+      'updatedAt': updatedAt?.toIso8601String(),
     };
   }
 

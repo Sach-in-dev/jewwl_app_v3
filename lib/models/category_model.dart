@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 class CategoryModel {
   final String id;
   final String name;
@@ -19,27 +17,29 @@ class CategoryModel {
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
-  factory CategoryModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory CategoryModel.fromMap(Map<String, dynamic> data) {
     return CategoryModel(
-      id: doc.id,
+      id: data['id'] ?? '',
       name: data['name'] ?? '',
       description: data['description'],
       imageUrl: data['imageUrl'] ?? '',
       sortOrder: data['sortOrder'] ?? 0,
       isActive: data['isActive'] ?? true,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      createdAt: data['createdAt'] != null
+          ? DateTime.tryParse(data['createdAt'].toString()) ?? DateTime.now()
+          : DateTime.now(),
     );
   }
 
-  Map<String, dynamic> toFirestore() {
+  Map<String, dynamic> toMap() {
     return {
+      'id': id,
       'name': name,
       'description': description,
       'imageUrl': imageUrl,
       'sortOrder': sortOrder,
       'isActive': isActive,
-      'createdAt': Timestamp.fromDate(createdAt),
+      'createdAt': createdAt.toIso8601String(),
     };
   }
 
@@ -82,10 +82,9 @@ class SubcategoryModel {
     this.isActive = true,
   });
 
-  factory SubcategoryModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory SubcategoryModel.fromMap(Map<String, dynamic> data) {
     return SubcategoryModel(
-      id: doc.id,
+      id: data['id'] ?? '',
       categoryId: data['categoryId'] ?? '',
       name: data['name'] ?? '',
       description: data['description'],
@@ -95,8 +94,9 @@ class SubcategoryModel {
     );
   }
 
-  Map<String, dynamic> toFirestore() {
+  Map<String, dynamic> toMap() {
     return {
+      'id': id,
       'categoryId': categoryId,
       'name': name,
       'description': description,

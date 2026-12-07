@@ -78,6 +78,11 @@ class _ManageProductsScreenState extends State<ManageProductsScreen> {
         title: Text('My Products', style: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w600)),
         actions: [
           TextButton.icon(
+            onPressed: () => Navigator.pushNamed(context, '/bulk-add-products'),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Bulk Photos'),
+          ),
+          TextButton.icon(
             onPressed: () => Navigator.pushNamed(context, '/import-products'),
             icon: const Icon(Icons.upload_file),
             label: const Text('Import CSV'),

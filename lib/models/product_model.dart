@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 class ProductVariation {
   final String name;
   final String? sku;
@@ -83,10 +81,9 @@ class ProductModel {
     this.updatedAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
-  factory ProductModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory ProductModel.fromMap(Map<String, dynamic> data) {
     return ProductModel(
-      id: doc.id,
+      id: data['id'] ?? '',
       name: data['name'] ?? '',
       designCode: data['designCode'] ?? '',
       description: data['description'] ?? '',
@@ -94,11 +91,10 @@ class ProductModel {
       subcategoryId: data['subcategoryId'],
       categoryName: data['categoryName'] ?? '',
       subcategoryName: data['subcategoryName'],
-      imageUrls: List<String>.from(data['imageUrls'] ?? []),
-      variations: (data['variations'] as List<dynamic>?)
-              ?.map((v) => ProductVariation.fromMap(v as Map<String, dynamic>))
-              .toList() ??
-          [],
+      imageUrls: List<String>.from(data['imageUrls'] ?? const []),
+      variations: (data['variations'] as List<dynamic>? ?? const [])
+          .map((v) => ProductVariation.fromMap(Map<String, dynamic>.from(v as Map)))
+          .toList(),
       weight: data['weight'],
       material: data['material'],
       purity: data['purity'],
@@ -106,13 +102,18 @@ class ProductModel {
       isFeatured: data['isFeatured'] ?? false,
       isNewArrival: data['isNewArrival'] ?? false,
       sortOrder: data['sortOrder'] ?? 0,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      createdAt: data['createdAt'] != null
+          ? DateTime.tryParse(data['createdAt'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      updatedAt: data['updatedAt'] != null
+          ? DateTime.tryParse(data['updatedAt'].toString())
+          : null,
     );
   }
 
-  Map<String, dynamic> toFirestore() {
+  Map<String, dynamic> toMap() {
     return {
+      'id': id,
       'name': name,
       'designCode': designCode,
       'description': description,
@@ -129,9 +130,8 @@ class ProductModel {
       'isFeatured': isFeatured,
       'isNewArrival': isNewArrival,
       'sortOrder': sortOrder,
-      'createdAt': Timestamp.fromDate(createdAt),
-      'updatedAt':
-          updatedAt != null ? Timestamp.fromDate(updatedAt!) : FieldValue.serverTimestamp(),
+      'createdAt': createdAt.toIso8601String(),
+      'updatedAt': updatedAt?.toIso8601String(),
     };
   }
 

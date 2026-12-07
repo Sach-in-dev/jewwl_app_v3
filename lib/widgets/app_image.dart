@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -13,19 +14,28 @@ String _resolve(String url) {
   return CatalogStore.instance.byId(url.substring(8))?.primaryImage ?? '';
 }
 
+bool _isNetworkUrl(String src) =>
+    src.startsWith('http://') || src.startsWith('https://');
+
 Uint8List _bytes(String url) =>
     _decoded.putIfAbsent(url, () => UriData.parse(url).contentAsBytes());
+
+String _localPath(String src) =>
+    src.startsWith('file://') ? Uri.parse(src).toFilePath() : src;
 
 ImageProvider appImageProvider(String url) {
   final src = _resolve(url);
   if (src.startsWith('data:')) return MemoryImage(_bytes(src));
+  if (!_isNetworkUrl(src) && !kIsWeb && src.isNotEmpty) {
+    return FileImage(File(_localPath(src)));
+  }
   if (kIsWeb) {
     return NetworkImage(src, webHtmlElementStrategy: WebHtmlElementStrategy.fallback);
   }
   return CachedNetworkImageProvider(src);
 }
 
-/// Shows a photo whether it came from the internet or was uploaded in the app.
+/// Shows a photo whether it came from the internet, local phone storage, or data URI.
 class AppImage extends StatelessWidget {
   const AppImage(this.url, {super.key, this.width, this.height, this.fit = BoxFit.cover});
 
@@ -42,8 +52,16 @@ class AppImage extends StatelessWidget {
       return Image.memory(_bytes(src),
           width: width, height: height, fit: fit, errorBuilder: (_, e, s) => _placeholder());
     }
+    if (!_isNetworkUrl(src) && !kIsWeb) {
+      return Image.file(
+        File(_localPath(src)),
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, e, s) => _placeholder(),
+      );
+    }
     if (kIsWeb) {
-      // Fallback to HTML <img> on Web so external URLs without CORS headers (e.g. varsojewels.com) still render.
       return Image.network(
         src,
         width: width,

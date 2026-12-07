@@ -1,14 +1,13 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/cart_item_model.dart';
 import '../models/product_model.dart';
 import '../services/cart_activity_service.dart';
 import '../services/auth_service.dart';
+import '../services/local_database.dart';
 
 class CartProvider extends ChangeNotifier {
-  static const String _storageKey = 'jewwl_cart_items';
   final List<CartItemModel> _items = [];
+  bool _mutatedLocally = false;
   CartActivityService? _activityService;
   AuthService? _authService;
 
@@ -29,12 +28,11 @@ class CartProvider extends ChangeNotifier {
 
   Future<void> _loadCart() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final data = prefs.getString(_storageKey);
-      if (data != null) {
-        final List<dynamic> list = jsonDecode(data);
-        _items.clear();
-        _items.addAll(list.map((e) => CartItemModel.fromMap(e)));
+      final list = await LocalDatabase.instance.loadCartItems();
+      if (!_mutatedLocally && list.isNotEmpty) {
+        _items
+          ..clear()
+          ..addAll(list);
         notifyListeners();
       }
     } catch (e) {
@@ -43,10 +41,9 @@ class CartProvider extends ChangeNotifier {
   }
 
   Future<void> _saveCart() async {
+    _mutatedLocally = true;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final data = jsonEncode(_items.map((item) => item.toMap()).toList());
-      await prefs.setString(_storageKey, data);
+      await LocalDatabase.instance.saveCartItems(_items);
     } catch (e) {
       debugPrint('Error saving cart: $e');
     }

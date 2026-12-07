@@ -6,9 +6,7 @@ import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_service_local.dart';
-import '../../services/sync_client.dart';
 import '../../widgets/brand_logo.dart';
-import '../../widgets/server_sync_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -47,12 +45,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     final session = context.read<SessionService>();
     auth.clearError();
     setState(() => _sessionError = null);
-
-    // Refresh users/sessions from PC sync server when configured.
-    if (SyncClient.instance.isConfigured) {
-      await session.syncFromServer();
-      if (!mounted) return;
-    }
 
     // Debug-only demo admin skips the registered-user and session checks
     final isDemoAdmin = AppConstants.demoLoginEnabled && phoneNumber == AppConstants.demoAdminPhone;
@@ -190,27 +182,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 const SizedBox(height: 12),
                 Text('This app is exclusively for registered\nwholesale business partners',
                   textAlign: TextAlign.center, style: GoogleFonts.inter(fontSize: 12, color: Colors.white.withValues(alpha: 0.3), height: 1.5)),
-                const SizedBox(height: 16),
-                Consumer<SyncClient>(
-                  builder: (ctx, sync, _) => TextButton.icon(
-                    onPressed: () => showServerSyncDialog(context),
-                    icon: Icon(
-                      sync.isConnected ? Icons.cloud_done_outlined : Icons.sync_outlined,
-                      size: 16,
-                      color: sync.isConnected ? AppTheme.accentEmerald : AppTheme.lightGold,
-                    ),
-                    label: Text(
-                      sync.isConfigured
-                          ? (sync.isConnected ? 'PC Server Connected' : 'PC Server Configured (Tap to Sync)')
-                          : 'Connect PC Server (ngrok)',
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: sync.isConnected ? AppTheme.accentEmerald : AppTheme.lightGold,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 40),
               ]),
             ),
           ),

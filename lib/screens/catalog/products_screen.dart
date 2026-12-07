@@ -17,16 +17,19 @@ class ProductsScreen extends StatefulWidget {
 
 class _ProductsScreenState extends State<ProductsScreen> {
   String _sortBy = 'latest';
+  bool _initialized = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
     final category = ModalRoute.of(context)?.settings.arguments as CategoryModel?;
-    if (category != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        context.read<CatalogProvider>().selectCategory(category.id);
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<CatalogProvider>().selectCategory(category?.id);
+      }
+    });
   }
 
   @override

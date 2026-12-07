@@ -2,6 +2,7 @@ import '../../config/constants.dart';
 import '../../widgets/product_grid_delegate.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/app_image.dart';
@@ -13,11 +14,9 @@ import '../../services/auth_service.dart';
 import '../../services/session_service_local.dart';
 import '../../services/cart_activity_service.dart';
 import '../../services/enquiry_service.dart';
-import '../../services/sync_client.dart';
 import '../../widgets/product_card.dart';
 import '../../widgets/category_card.dart';
 import '../../widgets/loading_shimmer.dart';
-import '../../widgets/server_sync_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   final int initialTab;
@@ -29,6 +28,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late int _currentNavIndex;
   Timer? _sessionTimer;
+  DateTime? _lastBackPressAt;
 
   @override
   void initState() {
@@ -53,7 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _checkSession() async {
+  void _checkSession() {
     final auth = context.read<AuthService>();
     if (auth.isAdmin) return; // Admin sessions don't expire
 
@@ -61,35 +61,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final phone = auth.currentUser?.phone ?? '';
     if (phone.isEmpty) return;
 
-    if (SyncClient.instance.isConfigured) {
-      await session.syncFromServer();
-      if (!mounted) return;
-    }
-
     if (!session.isSessionValid(phone)) {
       _sessionTimer?.cancel();
       _showSessionExpiredDialog();
     }
-  }
-
-  Future<void> _syncNow({bool showFeedback = true}) async {
-    if (!SyncClient.instance.isConfigured) {
-      await showServerSyncDialog(context);
-      return;
-    }
-    final ok = await syncAllServices(context);
-    if (!mounted || !showFeedback) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(
-          ok ? 'Catalog synced with PC server' : 'Using offline catalog (PC server unreachable)',
-          style: GoogleFonts.inter(),
-        ),
-        backgroundColor: ok ? AppTheme.accentEmerald : AppTheme.textMedium,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ));
   }
 
   void _showSessionExpiredDialog() {
@@ -126,30 +101,57 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  void _handleBackPress() {
+    if (_currentNavIndex != 0) {
+      setState(() => _currentNavIndex = 0);
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastBackPressAt != null &&
+        now.difference(_lastBackPressAt!) < const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPressAt = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Press back again to exit', style: GoogleFonts.inter()),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ));
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundCream,
-      body: IndexedStack(
-        index: _currentNavIndex,
-        children: [
-          _buildHomeTab(),
-          _buildCategoriesTab(),
-          _buildCartTab(),
-          _buildProfileTab(),
-        ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBackPress();
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.backgroundCream,
+        body: IndexedStack(
+          index: _currentNavIndex,
+          children: [
+            _buildHomeTab(),
+            _buildCategoriesTab(),
+            _buildCartTab(),
+            _buildProfileTab(),
+          ],
+        ),
+        // Admin: one big button to add a product from Home or Catalog.
+        floatingActionButton: context.watch<AuthService>().isAdmin && _currentNavIndex < 2
+            ? FloatingActionButton.extended(
+                heroTag: 'add-product-from-home',
+                backgroundColor: AppTheme.primaryGold,
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.add_a_photo),
+                label: const Text('Add Product'),
+                onPressed: () => Navigator.pushNamed(context, '/add-product'))
+            : null,
+        bottomNavigationBar: _buildBottomNav(),
       ),
-      // Admin: one big button to add a product from Home or Catalog.
-      floatingActionButton: context.watch<AuthService>().isAdmin && _currentNavIndex < 2
-          ? FloatingActionButton.extended(
-              heroTag: 'add-product-from-home',
-              backgroundColor: AppTheme.primaryGold,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_a_photo),
-              label: const Text('Add Product'),
-              onPressed: () => Navigator.pushNamed(context, '/add-product'))
-          : null,
-      bottomNavigationBar: _buildBottomNav(),
     );
   }
 
@@ -158,16 +160,16 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, catalog, _) {
         return RefreshIndicator(
           color: AppTheme.primaryGold,
-          onRefresh: () => _syncNow(showFeedback: false),
+          onRefresh: () => catalog.refresh(),
           child: CustomScrollView(
             slivers: [
               _buildAppBar(),
               _buildHeroBanner(),
               SliverToBoxAdapter(child: _sectionHeader('Collections', 'View All', () => setState(() => _currentNavIndex = 1))),
               SliverToBoxAdapter(child: _buildCategoryList(catalog)),
-              SliverToBoxAdapter(child: _sectionHeader('Featured Designs', 'See All', () {})),
+              SliverToBoxAdapter(child: _sectionHeader('Featured Designs', 'See All', () => Navigator.pushNamed(context, '/products'))),
               _buildFeaturedGrid(catalog),
-              SliverToBoxAdapter(child: _sectionHeader('New Arrivals', 'Browse', () {})),
+              SliverToBoxAdapter(child: _sectionHeader('New Arrivals', 'Browse', () => Navigator.pushNamed(context, '/products'))),
               SliverToBoxAdapter(child: _buildNewArrivals(catalog)),
               const SliverToBoxAdapter(child: SizedBox(height: 20)),
             ],
@@ -183,14 +185,6 @@ class _HomeScreenState extends State<HomeScreen> {
       toolbarHeight: 70, automaticallyImplyLeading: false,
       title: const VarsoLogo(height: 40),
       actions: [
-        IconButton(
-          tooltip: 'Sync with PC server',
-          icon: Icon(
-            Icons.sync,
-            color: context.watch<SyncClient>().isConnected ? AppTheme.accentEmerald : AppTheme.textDark,
-          ),
-          onPressed: _syncNow,
-        ),
         IconButton(icon: const Icon(Icons.search, color: AppTheme.textDark), onPressed: () => Navigator.pushNamed(context, '/search')),
         Stack(children: [
           IconButton(icon: const Icon(Icons.shopping_bag_outlined, color: AppTheme.textDark), onPressed: () => setState(() => _currentNavIndex = 2)),
@@ -226,9 +220,12 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 12),
             Text('Exclusive\nHeritage Designs', style: GoogleFonts.playfairDisplay(fontSize: 26, fontWeight: FontWeight.w700, color: Colors.white, height: 1.2)),
             const SizedBox(height: 12),
-            Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(gradient: AppTheme.goldGradient, borderRadius: BorderRadius.circular(20)),
-              child: Text('Explore Now →', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white))),
+            GestureDetector(
+              onTap: () => setState(() => _currentNavIndex = 1),
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(gradient: AppTheme.goldGradient, borderRadius: BorderRadius.circular(20)),
+                child: Text('Explore Now →', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white))),
+            ),
           ])),
         ]),
       ),
@@ -269,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildNewArrivals(CatalogProvider catalog) {
     if (catalog.isLoading) return const CategoryShimmer();
-    return SizedBox(height: 260, child: ListView.builder(
+    return SizedBox(height: 288, child: ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 16), scrollDirection: Axis.horizontal,
       itemCount: catalog.newArrivals.length,
       itemBuilder: (ctx, i) {
@@ -503,7 +500,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Row(children: [
               Expanded(child: _profileStatCard('Enquiries', '${userEnquiries.length}', Icons.receipt_long, AppTheme.primaryGold)),
               const SizedBox(width: 12),
-              Expanded(child: _profileStatCard('Cart Items', '${context.read<CartProvider>().itemCount}', Icons.shopping_cart, AppTheme.accentEmerald)),
+              Expanded(child: _profileStatCard('Cart Items', '${context.watch<CartProvider>().itemCount}', Icons.shopping_cart, AppTheme.accentEmerald)),
             ]),
 
           if (!auth.isAdmin) const SizedBox(height: 16),
@@ -512,19 +509,12 @@ class _HomeScreenState extends State<HomeScreen> {
           if (auth.isAdmin)
             ...[
               _menuItem(Icons.add_a_photo_outlined, 'Add Product', 'Take a photo, type a name, save', () => Navigator.pushNamed(context, '/add-product')),
+              _menuItem(Icons.photo_library_outlined, 'Bulk Add Photos', 'Pick many photos from gallery and save all', () => Navigator.pushNamed(context, '/bulk-add-products')),
               _menuItem(Icons.upload_file_outlined, 'Import from Excel', 'Add many products with a CSV file', () => Navigator.pushNamed(context, '/import-products')),
               _menuItem(Icons.diamond_outlined, 'My Products', 'Edit, hide or delete', () => Navigator.pushNamed(context, '/manage-products')),
               _menuItem(Icons.admin_panel_settings, 'Admin Dashboard', 'Customers, enquiries & activity', () => Navigator.pushNamed(context, '/admin')),
             ],
           _menuItem(Icons.receipt_long_outlined, 'My Enquiries', 'View enquiry history (${userEnquiries.length})', () => Navigator.pushNamed(context, '/my-enquiries')),
-          _menuItem(
-            Icons.cloud_sync_outlined,
-            'PC Sync Server (ngrok)',
-            context.watch<SyncClient>().isConfigured
-                ? context.watch<SyncClient>().serverUrl
-                : 'Tap to connect your PC ngrok URL',
-            () => showServerSyncDialog(context),
-          ),
           _menuItem(Icons.help_outline, 'Help & Support', 'How it works & contact', _showHelp),
           _menuItem(Icons.info_outline, 'About Varso', 'App info & version', _showAbout),
           const SizedBox(height: 16),

@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 class UserModel {
   final String uid;
   final String phone;
@@ -60,29 +58,6 @@ class UserModel {
     return remaining.isNegative ? Duration.zero : remaining;
   }
 
-  factory UserModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
-    return UserModel(
-      uid: doc.id,
-      phone: data['phone'] ?? '',
-      firstName: data['firstName'] ?? data['name'] ?? '',
-      lastName: data['lastName'] ?? '',
-      address: data['address'],
-      businessName: data['businessName'],
-      email: data['email'],
-      gstNumber: data['gstNumber'],
-      city: data['city'],
-      state: data['state'],
-      isApproved: data['isApproved'] ?? false,
-      isAdmin: data['isAdmin'] ?? false,
-      isActive: data['isActive'] ?? true,
-      sessionDurationHours: data['sessionDurationHours'] ?? 24,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      lastLogin: (data['lastLogin'] as Timestamp?)?.toDate(),
-      sessionStart: (data['sessionStart'] as Timestamp?)?.toDate(),
-    );
-  }
-
   factory UserModel.fromMap(Map<String, dynamic> data) {
     return UserModel(
       uid: data['uid'] ?? '',
@@ -99,31 +74,16 @@ class UserModel {
       isAdmin: data['isAdmin'] ?? false,
       isActive: data['isActive'] ?? true,
       sessionDurationHours: data['sessionDurationHours'] ?? 24,
-      createdAt: data['createdAt'] != null ? DateTime.tryParse(data['createdAt']) ?? DateTime.now() : DateTime.now(),
-      lastLogin: data['lastLogin'] != null ? DateTime.tryParse(data['lastLogin']) : null,
-      sessionStart: data['sessionStart'] != null ? DateTime.tryParse(data['sessionStart']) : null,
+      createdAt: data['createdAt'] != null
+          ? DateTime.tryParse(data['createdAt'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      lastLogin: data['lastLogin'] != null
+          ? DateTime.tryParse(data['lastLogin'].toString())
+          : null,
+      sessionStart: data['sessionStart'] != null
+          ? DateTime.tryParse(data['sessionStart'].toString())
+          : null,
     );
-  }
-
-  Map<String, dynamic> toFirestore() {
-    return {
-      'phone': phone,
-      'firstName': firstName,
-      'lastName': lastName,
-      'address': address,
-      'businessName': businessName,
-      'email': email,
-      'gstNumber': gstNumber,
-      'city': city,
-      'state': state,
-      'isApproved': isApproved,
-      'isAdmin': isAdmin,
-      'isActive': isActive,
-      'sessionDurationHours': sessionDurationHours,
-      'createdAt': Timestamp.fromDate(createdAt),
-      'lastLogin': lastLogin != null ? Timestamp.fromDate(lastLogin!) : null,
-      'sessionStart': sessionStart != null ? Timestamp.fromDate(sessionStart!) : null,
-    };
   }
 
   Map<String, dynamic> toMap() {

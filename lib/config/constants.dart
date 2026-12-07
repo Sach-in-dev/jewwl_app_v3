@@ -1,26 +1,10 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
-
 class AppConstants {
   // App Info
   static const String appName = 'Varso';
   static const String appTagline = 'The Heritage Jewellery';
   static const String appVersion = '1.0.0';
 
-  // Firebase Collections
-  static const String usersCollection = 'users';
-  static const String categoriesCollection = 'categories';
-  static const String subcategoriesCollection = 'subcategories';
-  static const String productsCollection = 'products';
-  static const String enquiriesCollection = 'enquiries';
-  static const String settingsCollection = 'settings';
-  static const String appConfigDoc = 'app_config';
-
-  // Storage Paths
-  static const String productImagesPath = 'product_images';
-  static const String categoryImagesPath = 'category_images';
-  static const String bannerImagesPath = 'banner_images';
-
-  // Session Defaults
+  // Local SQLite defaults
   static const int defaultSessionDurationHours = 24;
   static const List<Map<String, dynamic>> sessionDurationOptions = [
     {'label': '1 Hour', 'hours': 1},
@@ -34,18 +18,15 @@ class AppConstants {
   static const int productsPerPage = 20;
   static const int usersPerPage = 50;
 
-  // OTP
+  // OTP (Local Standalone Auth)
   static const int otpLength = 6;
   static const int otpTimeoutSeconds = 60;
-
-  // DEBUG-ONLY demo login (skips Firebase SMS). Ignored in release builds.
   static const String demoAdminPhone = '+917213456578';
   static const String demoAdminOtp = '999999';
   static const String demoUserOtp = '123456';
-  // Demo login is on in debug builds, or in any build compiled with
-  // --dart-define=DEMO_LOGIN=true. A normal release build has it OFF.
-  static const bool demoLoginEnabled =
-      kDebugMode || bool.fromEnvironment('DEMO_LOGIN', defaultValue: false);
+
+  // Standalone local OTP is always enabled when Firebase Auth is not used.
+  static const bool demoLoginEnabled = true;
 
   // Image
   static const int maxImageWidth = 1200;
