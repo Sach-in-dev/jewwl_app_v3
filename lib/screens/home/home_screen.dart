@@ -13,9 +13,11 @@ import '../../services/auth_service.dart';
 import '../../services/session_service_local.dart';
 import '../../services/cart_activity_service.dart';
 import '../../services/enquiry_service.dart';
+import '../../services/sync_client.dart';
 import '../../widgets/product_card.dart';
 import '../../widgets/category_card.dart';
 import '../../widgets/loading_shimmer.dart';
+import '../../widgets/server_sync_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   final int initialTab;
@@ -51,7 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _checkSession() {
+  Future<void> _checkSession() async {
     final auth = context.read<AuthService>();
     if (auth.isAdmin) return; // Admin sessions don't expire
 
@@ -59,10 +61,35 @@ class _HomeScreenState extends State<HomeScreen> {
     final phone = auth.currentUser?.phone ?? '';
     if (phone.isEmpty) return;
 
+    if (SyncClient.instance.isConfigured) {
+      await session.syncFromServer();
+      if (!mounted) return;
+    }
+
     if (!session.isSessionValid(phone)) {
       _sessionTimer?.cancel();
       _showSessionExpiredDialog();
     }
+  }
+
+  Future<void> _syncNow({bool showFeedback = true}) async {
+    if (!SyncClient.instance.isConfigured) {
+      await showServerSyncDialog(context);
+      return;
+    }
+    final ok = await syncAllServices(context);
+    if (!mounted || !showFeedback) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(
+          ok ? 'Catalog synced with PC server' : 'Using offline catalog (PC server unreachable)',
+          style: GoogleFonts.inter(),
+        ),
+        backgroundColor: ok ? AppTheme.accentEmerald : AppTheme.textMedium,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ));
   }
 
   void _showSessionExpiredDialog() {
@@ -129,18 +156,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHomeTab() {
     return Consumer<CatalogProvider>(
       builder: (context, catalog, _) {
-        return CustomScrollView(
-          slivers: [
-            _buildAppBar(),
-            _buildHeroBanner(),
-            SliverToBoxAdapter(child: _sectionHeader('Collections', 'View All', () => setState(() => _currentNavIndex = 1))),
-            SliverToBoxAdapter(child: _buildCategoryList(catalog)),
-            SliverToBoxAdapter(child: _sectionHeader('Featured Designs', 'See All', () {})),
-            _buildFeaturedGrid(catalog),
-            SliverToBoxAdapter(child: _sectionHeader('New Arrivals', 'Browse', () {})),
-            SliverToBoxAdapter(child: _buildNewArrivals(catalog)),
-            const SliverToBoxAdapter(child: SizedBox(height: 20)),
-          ],
+        return RefreshIndicator(
+          color: AppTheme.primaryGold,
+          onRefresh: () => _syncNow(showFeedback: false),
+          child: CustomScrollView(
+            slivers: [
+              _buildAppBar(),
+              _buildHeroBanner(),
+              SliverToBoxAdapter(child: _sectionHeader('Collections', 'View All', () => setState(() => _currentNavIndex = 1))),
+              SliverToBoxAdapter(child: _buildCategoryList(catalog)),
+              SliverToBoxAdapter(child: _sectionHeader('Featured Designs', 'See All', () {})),
+              _buildFeaturedGrid(catalog),
+              SliverToBoxAdapter(child: _sectionHeader('New Arrivals', 'Browse', () {})),
+              SliverToBoxAdapter(child: _buildNewArrivals(catalog)),
+              const SliverToBoxAdapter(child: SizedBox(height: 20)),
+            ],
+          ),
         );
       },
     );
@@ -152,6 +183,14 @@ class _HomeScreenState extends State<HomeScreen> {
       toolbarHeight: 70, automaticallyImplyLeading: false,
       title: const VarsoLogo(height: 40),
       actions: [
+        IconButton(
+          tooltip: 'Sync with PC server',
+          icon: Icon(
+            Icons.sync,
+            color: context.watch<SyncClient>().isConnected ? AppTheme.accentEmerald : AppTheme.textDark,
+          ),
+          onPressed: _syncNow,
+        ),
         IconButton(icon: const Icon(Icons.search, color: AppTheme.textDark), onPressed: () => Navigator.pushNamed(context, '/search')),
         Stack(children: [
           IconButton(icon: const Icon(Icons.shopping_bag_outlined, color: AppTheme.textDark), onPressed: () => setState(() => _currentNavIndex = 2)),
@@ -478,6 +517,14 @@ class _HomeScreenState extends State<HomeScreen> {
               _menuItem(Icons.admin_panel_settings, 'Admin Dashboard', 'Customers, enquiries & activity', () => Navigator.pushNamed(context, '/admin')),
             ],
           _menuItem(Icons.receipt_long_outlined, 'My Enquiries', 'View enquiry history (${userEnquiries.length})', () => Navigator.pushNamed(context, '/my-enquiries')),
+          _menuItem(
+            Icons.cloud_sync_outlined,
+            'PC Sync Server (ngrok)',
+            context.watch<SyncClient>().isConfigured
+                ? context.watch<SyncClient>().serverUrl
+                : 'Tap to connect your PC ngrok URL',
+            () => showServerSyncDialog(context),
+          ),
           _menuItem(Icons.help_outline, 'Help & Support', 'How it works & contact', _showHelp),
           _menuItem(Icons.info_outline, 'About Varso', 'App info & version', _showAbout),
           const SizedBox(height: 16),

@@ -8,6 +8,7 @@ import '../../services/session_service_local.dart';
 import '../../services/cart_activity_service.dart';
 import '../../services/mock_data_service.dart';
 import '../../widgets/brand_logo.dart';
+import '../../widgets/server_sync_dialog.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -126,6 +127,21 @@ class _AdminDashboardState extends State<AdminDashboard> {
             style: OutlinedButton.styleFrom(
               foregroundColor: AppTheme.primaryGold,
               side: const BorderSide(color: AppTheme.primaryGold),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final ok = await syncAllServices(context);
+              if (context.mounted) {
+                _showSnack(ok ? 'Synced latest data from PC server' : 'PC sync server not connected');
+              }
+            },
+            icon: const Icon(Icons.sync, size: 18),
+            label: const Text('Sync Now'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.accentEmerald,
+              side: const BorderSide(color: AppTheme.accentEmerald),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
             ),
           ),

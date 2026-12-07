@@ -95,6 +95,7 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
             'application/vnd.ms-excel',
             'text/tab-separated-values',
             'text/plain',
+            'application/octet-stream',
           ],
           uniformTypeIdentifiers: [
             'public.comma-separated-values-text',

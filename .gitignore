@@ -44,7 +44,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Never commit Firebase admin keys
+# Never commit Firebase admin keys or local sync data
 *serviceAccount*.json
 *firebase-adminsdk*.json
 node_modules/
+data/

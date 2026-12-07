@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'sync_client.dart';
 
 class CartActivity {
   final String id;
@@ -82,6 +84,30 @@ class CartActivityService extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error loading cart activities: $e');
     }
+    unawaited(syncFromServer());
+  }
+
+  Future<void> syncFromServer() async {
+    final data = await SyncClient.instance.getJson('/api/cart-activity');
+    if (data == null) return;
+    try {
+      final remote = (data['activities'] as List? ?? const [])
+          .map((e) => CartActivity.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      final remoteIds = remote.map((a) => a.id).toSet();
+      final localOnly = _activities.where((a) => !remoteIds.contains(a.id)).toList();
+      for (final a in localOnly.reversed) {
+        await SyncClient.instance.sendJson('POST', '/api/cart-activity', a.toJson());
+      }
+      _activities
+        ..clear()
+        ..addAll(localOnly)
+        ..addAll(remote);
+      await _saveActivities();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error syncing cart activities: $e');
+    }
   }
 
   Future<void> _saveActivities() async {
@@ -123,6 +149,7 @@ class CartActivityService extends ChangeNotifier {
     _activities.insert(0, activity);
     await _saveActivities();
     notifyListeners();
+    await SyncClient.instance.sendJson('POST', '/api/cart-activity', activity.toJson());
   }
 
   List<CartActivity> getByPhone(String phone) {

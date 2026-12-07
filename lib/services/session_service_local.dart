@@ -1,12 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
+import 'sync_client.dart';
 
 class SessionService extends ChangeNotifier {
   static const String _usersKey = 'jewwl_registered_users';
   static const String _defaultDurationKey = 'jewwl_default_session_hours';
-  
+
   final List<UserModel> _registeredUsers = [];
   int _defaultDurationHours = 24;
 
@@ -33,6 +35,41 @@ class SessionService extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading session data: $e');
+    }
+    unawaited(syncFromServer());
+  }
+
+  Future<void> syncFromServer() async {
+    final data = await SyncClient.instance.getJson('/api/users');
+    if (data == null) return;
+    try {
+      final remoteUsers = (data['users'] as List? ?? const [])
+          .map((e) => UserModel.fromMap(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      final remotePhones = remoteUsers.map((u) => _normalize(u.phone)).toSet();
+
+      // Push any locally registered users that don't exist on the server yet.
+      final localOnly = _registeredUsers
+          .where((u) => !remotePhones.contains(_normalize(u.phone)))
+          .toList();
+      for (final u in localOnly) {
+        await SyncClient.instance.sendJson('POST', '/api/users/register', u.toMap());
+      }
+
+      if (data['defaultDurationHours'] is int) {
+        _defaultDurationHours = data['defaultDurationHours'] as int;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt(_defaultDurationKey, _defaultDurationHours);
+      }
+
+      _registeredUsers
+        ..clear()
+        ..addAll(remoteUsers)
+        ..addAll(localOnly);
+      await _saveUsers();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error syncing users: $e');
     }
   }
 
@@ -72,7 +109,7 @@ class SessionService extends ChangeNotifier {
     String? address,
   }) async {
     final normalizedPhone = _normalize(phone);
-    
+
     // Check if already registered
     final existing = _registeredUsers.indexWhere((u) => _normalize(u.phone) == normalizedPhone);
     if (existing != -1) return; // Already registered
@@ -90,6 +127,7 @@ class SessionService extends ChangeNotifier {
     _registeredUsers.add(user);
     await _saveUsers();
     notifyListeners();
+    await SyncClient.instance.sendJson('POST', '/api/users/register', user.toMap());
   }
 
   // Check if phone is registered
@@ -128,6 +166,8 @@ class SessionService extends ChangeNotifier {
       }
       await _saveUsers();
       notifyListeners();
+      await SyncClient.instance
+          .sendJson('POST', '/api/users/upsert', _registeredUsers[index].toMap());
     }
   }
 
@@ -155,6 +195,8 @@ class SessionService extends ChangeNotifier {
       );
       await _saveUsers();
       notifyListeners();
+      await SyncClient.instance
+          .sendJson('POST', '/api/users/upsert', _registeredUsers[index].toMap());
     }
   }
 
@@ -169,6 +211,8 @@ class SessionService extends ChangeNotifier {
       );
       await _saveUsers();
       notifyListeners();
+      await SyncClient.instance
+          .sendJson('POST', '/api/users/upsert', _registeredUsers[index].toMap());
     }
   }
 
@@ -179,6 +223,8 @@ class SessionService extends ChangeNotifier {
       _registeredUsers[index] = _registeredUsers[index].copyWith(isActive: false);
       await _saveUsers();
       notifyListeners();
+      await SyncClient.instance
+          .sendJson('POST', '/api/users/upsert', _registeredUsers[index].toMap());
     }
   }
 
@@ -192,6 +238,8 @@ class SessionService extends ChangeNotifier {
       );
       await _saveUsers();
       notifyListeners();
+      await SyncClient.instance
+          .sendJson('POST', '/api/users/upsert', _registeredUsers[index].toMap());
     }
   }
 
@@ -201,6 +249,8 @@ class SessionService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_defaultDurationKey, hours);
     notifyListeners();
+    await SyncClient.instance
+        .sendJson('PUT', '/api/settings', {'defaultDurationHours': hours});
   }
 
   String get defaultDurationLabel => _durationLabel(_defaultDurationHours);

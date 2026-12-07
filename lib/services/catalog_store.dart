@@ -1,15 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/category_model.dart';
 import '../models/product_model.dart';
 import 'mock_data_service.dart';
+import 'sync_client.dart';
 
 /// The one place products and categories live.
 ///
-/// Today it saves on this device only. To share the catalog between devices,
-/// replace [load] and [_persist] with Firestore/Storage calls; the screens do
-/// not need to change.
+/// Saves locally on this device and syncs automatically with the PC sync
+/// server (via ngrok or localhost) when configured.
 class CatalogStore extends ChangeNotifier {
   CatalogStore._();
   static final CatalogStore instance = CatalogStore._();
@@ -47,18 +48,64 @@ class CatalogStore extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key);
-      if (raw == null) return;
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      _products = (data['products'] as List)
-          .map((e) => _productFromJson(e as Map<String, dynamic>))
-          .toList();
-      _categories = (data['categories'] as List)
-          .map((e) => _categoryFromJson(e as Map<String, dynamic>))
-          .toList();
-      notifyListeners();
+      if (raw != null) {
+        final data = jsonDecode(raw) as Map<String, dynamic>;
+        _products = (data['products'] as List)
+            .map((e) => _productFromJson(e as Map<String, dynamic>))
+            .toList();
+        _categories = (data['categories'] as List)
+            .map((e) => _categoryFromJson(e as Map<String, dynamic>))
+            .toList();
+        notifyListeners();
+      }
     } catch (e) {
       debugPrint('Error loading catalog: $e');
     }
+    unawaited(syncFromServer());
+  }
+
+  /// Pulls catalog from the configured PC sync server, or seeds the server
+  /// if it has not been initialized yet.
+  Future<bool> syncFromServer() async {
+    final data = await SyncClient.instance.getJson('/api/catalog');
+    if (data == null) return false;
+
+    if (data['initialized'] == true) {
+      try {
+        final products = (data['products'] as List? ?? const [])
+            .map((e) => _productFromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+        final categories = (data['categories'] as List? ?? const [])
+            .map((e) => _categoryFromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+        _products = products;
+        _categories = categories;
+        await _persist(products, categories);
+        notifyListeners();
+        return true;
+      } catch (e) {
+        debugPrint('Error parsing remote catalog: $e');
+        return false;
+      }
+    }
+
+    // Server has no catalog yet: seed it with our current local catalog.
+    return await _pushToServer(_products, _categories);
+  }
+
+  Future<bool> _pushToServer(
+      List<ProductModel> products, List<CategoryModel> categories) async {
+    if (!SyncClient.instance.isConfigured) return false;
+    final res = await SyncClient.instance.sendJson(
+      'PUT',
+      '/api/catalog',
+      {
+        'products': products.map(_productToJson).toList(),
+        'categories': categories.map(_categoryToJson).toList(),
+      },
+      timeout: const Duration(seconds: 25),
+    );
+    return res?['ok'] == true;
   }
 
   /// Adds a product, or replaces the one with the same id.
@@ -106,6 +153,7 @@ class CatalogStore extends ChangeNotifier {
     _products = products;
     _categories = categories;
     notifyListeners();
+    await _pushToServer(products, categories);
     return true;
   }
 

@@ -90,6 +90,38 @@ class MockDataService {
   /// Starting products, used until the admin changes the catalog.
   static List<ProductModel> seedProducts() {
     return [
+      // Varso Website Featured Earrings
+      ProductModel(
+        id: 'prod_varso_211035',
+        name: 'Earing 211035',
+        designCode: '211035',
+        description: 'Ellora Ornamental heritage earrings from Varso Jewels.',
+        categoryId: 'cat_earrings',
+        categoryName: 'Earrings',
+        subcategoryName: 'Ellora Ornamental',
+        imageUrls: [
+          'https://varsojewels.com/wp-content/uploads/2021/01/211035.jpg',
+        ],
+        material: 'Antique Gold Plated',
+        isFeatured: true,
+        isNewArrival: true,
+      ),
+      ProductModel(
+        id: 'prod_varso_211262',
+        name: 'Earring 211262',
+        designCode: '211262',
+        description: 'Ellora Ornamental heritage earrings from Varso Jewels.',
+        categoryId: 'cat_earrings',
+        categoryName: 'Earrings',
+        subcategoryName: 'Ellora Ornamental',
+        imageUrls: [
+          'https://varsojewels.com/wp-content/uploads/2021/08/SCP_9998.jpg',
+        ],
+        material: 'Antique Gold Plated',
+        isFeatured: true,
+        isNewArrival: true,
+      ),
+
       // Necklaces
       ProductModel(
         id: 'prod_001',

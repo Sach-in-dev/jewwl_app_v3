@@ -138,7 +138,9 @@ class CatalogProvider extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    await loadInitialData();
+    await CatalogStore.instance.load();
+    await CatalogStore.instance.syncFromServer();
+    _refreshFromStore();
   }
 
   CategoryModel? getCategoryById(String id) {

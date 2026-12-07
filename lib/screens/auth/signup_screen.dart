@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../services/session_service_local.dart';
+import '../../services/sync_client.dart';
 import '../../widgets/brand_logo.dart';
 
 class SignupScreen extends StatefulWidget {
@@ -48,6 +49,11 @@ class _SignupScreenState extends State<SignupScreen> with SingleTickerProviderSt
 
     final phoneNumber = '$_countryCode${_phoneCtrl.text}';
     final session = context.read<SessionService>();
+
+    if (SyncClient.instance.isConfigured) {
+      await session.syncFromServer();
+      if (!mounted) return;
+    }
 
     // Check if already registered
     if (session.isRegistered(phoneNumber)) {
