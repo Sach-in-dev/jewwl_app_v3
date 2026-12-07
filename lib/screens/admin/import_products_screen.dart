@@ -54,6 +54,11 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
   }
 
   Future<void> _downloadTemplate() async {
+    if (kIsWeb) {
+      await Clipboard.setData(const ClipboardData(text: csvSample));
+      if (mounted) _say('Sample CSV copied to clipboard — paste it into Excel or Sheets');
+      return;
+    }
     try {
       final location = await getSaveLocation(
         suggestedName: 'varso_products_template.csv',

@@ -8,7 +8,7 @@ cd "$(dirname "$0")" || exit 1
 
 if [ "$1" = "build" ] || [ ! -f build/web/index.html ]; then
   echo "Building the app, this takes about 2 minutes..."
-  flutter build web --release --dart-define=DEMO_LOGIN=true --no-tree-shake-icons || exit 1
+  flutter build web --release --dart-define=DEMO_LOGIN=true --no-tree-shake-icons --pwa-strategy=none || exit 1
 fi
 
 # Start the web server unless one is already running on port 8080.

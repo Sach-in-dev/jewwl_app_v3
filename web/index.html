@@ -55,6 +55,11 @@
     <div class="spin"></div>
   </div>
   <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { r.unregister(); });
+      });
+    }
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('app-loading');
       if (el) { el.style.opacity = '0'; setTimeout(function () { el.remove(); }, 350); }
