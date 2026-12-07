@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1031008418443",
+    "project_id": "jewwl-b2b-app",
+    "storage_bucket": "jewwl-b2b-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1031008418443:android:abf1f46fc3a921b693728e",
+        "android_client_info": {
+          "package_name": "com.jewwl.b2b"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4wTjFfqt01SHj9ztaOktEii7jMFqOnBc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,16 @@
+workflows:
+  android-demo:
+    name: Android demo APK
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.38.9
+      java: 17
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+      - name: Build APK
+        # DEMO_LOGIN enables the fixed demo OTPs. Remove it for a real release.
+        script: flutter build apk --release --dart-define=DEMO_LOGIN=true
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk

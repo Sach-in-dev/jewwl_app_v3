@@ -1,0 +1,63 @@
+import 'dart:typed_data';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import '../config/theme.dart';
+import '../services/catalog_store.dart';
+
+final Map<String, Uint8List> _decoded = {};
+
+/// `product:<id>` means "the cover photo of that product". The cart uses it so
+/// it does not keep a second copy of an uploaded photo.
+String _resolve(String url) {
+  if (!url.startsWith('product:')) return url;
+  return CatalogStore.instance.byId(url.substring(8))?.primaryImage ?? '';
+}
+
+Uint8List _bytes(String url) =>
+    _decoded.putIfAbsent(url, () => UriData.parse(url).contentAsBytes());
+
+ImageProvider appImageProvider(String url) {
+  final src = _resolve(url);
+  if (src.startsWith('data:')) return MemoryImage(_bytes(src));
+  return CachedNetworkImageProvider(src);
+}
+
+/// Shows a photo whether it came from the internet or was uploaded in the app.
+class AppImage extends StatelessWidget {
+  const AppImage(this.url, {super.key, this.width, this.height, this.fit = BoxFit.cover});
+
+  final String url;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    final src = _resolve(url);
+    if (src.isEmpty) return _placeholder();
+    if (src.startsWith('data:')) {
+      return Image.memory(_bytes(src),
+          width: width, height: height, fit: fit, errorBuilder: (_, e, s) => _placeholder());
+    }
+    return CachedNetworkImage(
+      imageUrl: src,
+      width: width,
+      height: height,
+      fit: fit,
+      placeholder: (_, u) => _placeholder(loading: true),
+      errorWidget: (_, u, e) => _placeholder(),
+    );
+  }
+
+  Widget _placeholder({bool loading = false}) => Container(
+        width: width,
+        height: height,
+        color: AppTheme.paleGold.withValues(alpha: 0.4),
+        alignment: Alignment.center,
+        child: loading
+            ? const SizedBox(
+                width: 22, height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryGold))
+            : const Icon(Icons.diamond_outlined, color: AppTheme.primaryGold, size: 28),
+      );
+}
