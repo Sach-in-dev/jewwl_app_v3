@@ -76,6 +76,13 @@ class _ManageProductsScreenState extends State<ManageProductsScreen> {
       appBar: AppBar(
         backgroundColor: AppTheme.surfaceWhite,
         title: Text('My Products', style: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w600)),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.pushNamed(context, '/import-products'),
+            icon: const Icon(Icons.upload_file),
+            label: const Text('Import'),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'add-product-from-list',

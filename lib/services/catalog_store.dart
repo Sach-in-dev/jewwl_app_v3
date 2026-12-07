@@ -74,6 +74,13 @@ class CatalogStore extends ChangeNotifier {
     return _commit(next, _categories);
   }
 
+  /// Adds or replaces many products in one save: all of them, or none.
+  Future<bool> saveProducts(List<ProductModel> products) {
+    final ids = products.map((p) => p.id).toSet();
+    return _commit(
+        [...products, ..._products.where((p) => !ids.contains(p.id))], _categories);
+  }
+
   Future<bool> deleteProduct(String id) =>
       _commit(_products.where((p) => p.id != id).toList(), _categories);
 

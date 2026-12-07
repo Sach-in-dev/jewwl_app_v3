@@ -481,6 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (auth.isAdmin)
             ...[
               _menuItem(Icons.add_a_photo_outlined, 'Add Product', 'Take a photo, type a name, save', () => Navigator.pushNamed(context, '/add-product')),
+              _menuItem(Icons.upload_file_outlined, 'Import from Excel', 'Add many products with a CSV file', () => Navigator.pushNamed(context, '/import-products')),
               _menuItem(Icons.diamond_outlined, 'My Products', 'Edit, hide or delete', () => Navigator.pushNamed(context, '/manage-products')),
               _menuItem(Icons.admin_panel_settings, 'Admin Dashboard', 'Customers, enquiries & activity', () => Navigator.pushNamed(context, '/admin')),
             ],

@@ -10,6 +10,7 @@ import '../screens/catalog/search_screen.dart';
 import '../screens/cart/enquiry_screen.dart';
 import '../screens/enquiries/my_enquiries_screen.dart';
 import '../screens/admin/admin_dashboard.dart';
+import '../screens/admin/import_products_screen.dart';
 import '../screens/admin/manage_products_screen.dart';
 import '../screens/admin/product_form_screen.dart';
 
@@ -27,6 +28,7 @@ class AppRoutes {
   static const String admin = '/admin';
   static const String addProduct = '/add-product';
   static const String manageProducts = '/manage-products';
+  static const String importProducts = '/import-products';
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
     Widget page;
@@ -71,6 +73,9 @@ class AppRoutes {
         break;
       case manageProducts:
         page = const ManageProductsScreen();
+        break;
+      case importProducts:
+        page = const ImportProductsScreen();
         break;
       case admin:
         page = const AdminDashboard();
