@@ -1,5 +1,5 @@
-import 'dart:typed_data';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../services/catalog_store.dart';
@@ -19,6 +19,9 @@ Uint8List _bytes(String url) =>
 ImageProvider appImageProvider(String url) {
   final src = _resolve(url);
   if (src.startsWith('data:')) return MemoryImage(_bytes(src));
+  if (kIsWeb) {
+    return NetworkImage(src, webHtmlElementStrategy: WebHtmlElementStrategy.fallback);
+  }
   return CachedNetworkImageProvider(src);
 }
 
@@ -38,6 +41,19 @@ class AppImage extends StatelessWidget {
     if (src.startsWith('data:')) {
       return Image.memory(_bytes(src),
           width: width, height: height, fit: fit, errorBuilder: (_, e, s) => _placeholder());
+    }
+    if (kIsWeb) {
+      // Fallback to HTML <img> on Web so external URLs without CORS headers (e.g. varsojewels.com) still render.
+      return Image.network(
+        src,
+        width: width,
+        height: height,
+        fit: fit,
+        webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+        loadingBuilder: (_, child, progress) =>
+            progress == null ? child : _placeholder(loading: true),
+        errorBuilder: (_, e, s) => _placeholder(),
+      );
     }
     return CachedNetworkImage(
       imageUrl: src,
