@@ -7,6 +7,7 @@ import '../../services/enquiry_service.dart';
 import '../../services/session_service_local.dart';
 import '../../services/cart_activity_service.dart';
 import '../../services/mock_data_service.dart';
+import '../../widgets/brand_logo.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -50,20 +51,21 @@ class _AdminDashboardState extends State<AdminDashboard> {
     return Container(width: 250, color: const Color(0xFF1A1A2E),
       child: Column(children: [
         const SizedBox(height: 40),
-        Container(padding: const EdgeInsets.all(20), child: Row(children: [
-          Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, gradient: AppTheme.goldGradient),
-            child: const Icon(Icons.diamond, color: Colors.white, size: 20)),
-          const SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('VARSO', style: GoogleFonts.playfairDisplay(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.primaryGold, letterSpacing: 3)),
-            Text('Admin Panel', style: GoogleFonts.inter(fontSize: 10, color: AppTheme.lightGold.withValues(alpha: 0.6))),
-          ]),
+        Container(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const VarsoLogo(height: 38),
+          const SizedBox(height: 6),
+          Text('Admin Panel', style: GoogleFonts.inter(fontSize: 11, color: AppTheme.lightGold.withValues(alpha: 0.7), letterSpacing: 1)),
         ])),
         const SizedBox(height: 20),
         ListTile(
           leading: const Icon(Icons.diamond_outlined, color: AppTheme.primaryGold),
           title: Text('My Products', style: GoogleFonts.inter(fontSize: 14, color: Colors.white)),
           onTap: () => Navigator.pushNamed(context, '/manage-products'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.upload_file_outlined, color: AppTheme.primaryGold),
+          title: Text('Import CSV', style: GoogleFonts.inter(fontSize: 14, color: Colors.white)),
+          onTap: () => Navigator.pushNamed(context, '/import-products'),
         ),
         _sidebarItem(0, Icons.dashboard_outlined, 'Dashboard'),
         _sidebarItem(1, Icons.people_outlined, 'Users & Sessions'),
@@ -105,7 +107,30 @@ class _AdminDashboardState extends State<AdminDashboard> {
         Text('Dashboard', style: GoogleFonts.playfairDisplay(fontSize: 28, fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
         Text('Overview of your jewelry catalog', style: GoogleFonts.inter(fontSize: 14, color: AppTheme.textLight)),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pushNamed(context, '/import-products'),
+            icon: const Icon(Icons.upload_file_outlined, size: 18),
+            label: const Text('Import CSV'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryGold,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pushNamed(context, '/add-product'),
+            icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+            label: const Text('Add Product'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.primaryGold,
+              side: const BorderSide(color: AppTheme.primaryGold),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 20),
         LayoutBuilder(builder: (ctx, constraints) {
           final cols = constraints.maxWidth < 560 ? 2 : (constraints.maxWidth / 200).floor().clamp(2, 6);
           _statCardWidth = (constraints.maxWidth - 16 * (cols - 1)) / cols;

@@ -1,3 +1,3 @@
-name,category,code,weight,material,description,photo
-Gold Jhumka,Earrings,JH-101,22g,22K Gold,Traditional design,jhumka.jpg
-Bridal Necklace,Necklaces,NK-205,85g,Gold Plated,,necklace1.jpg|necklace2.jpg
+name,category,code,weight,material,purity,description,photo
+Gold Jhumka,Earrings,JH-101,22g,22K Gold,22K,Traditional design,jhumka.jpg
+Bridal Necklace,Necklaces,NK-205,85g,Gold Plated,18K,,necklace1.jpg|necklace2.jpg

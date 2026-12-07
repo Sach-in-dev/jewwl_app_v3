@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../config/theme.dart';
+import '../../widgets/brand_logo.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -84,68 +84,17 @@ class _SplashScreenState extends State<SplashScreen>
             return Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Logo / Diamond Icon
+                // Official Website Logo
                 FadeTransition(
                   opacity: _fadeAnimation,
                   child: ScaleTransition(
                     scale: _scaleAnimation,
-                    child: Container(
-                      width: 120,
-                      height: 120,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: AppTheme.goldGradient,
-                        boxShadow: [
-                          BoxShadow(
-                            color:
-                                AppTheme.primaryGold.withValues(alpha: 0.4),
-                            blurRadius: 30,
-                            spreadRadius: 5,
-                          ),
-                        ],
+                    child: Transform.translate(
+                      offset: Offset(0, _slideAnimation.value),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 40),
+                        child: VarsoLogo(width: 280),
                       ),
-                      child: const Icon(
-                        Icons.diamond,
-                        size: 56,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                // App Name
-                FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: Transform.translate(
-                    offset: Offset(0, _slideAnimation.value),
-                    child: Text(
-                      'VARSO',
-                      style: GoogleFonts.playfairDisplay(
-                        fontSize: 42,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.primaryGold,
-                        letterSpacing: 12,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Tagline
-                FadeTransition(
-                  opacity: Animation<double>.fromValueListenable(
-                    _controller.drive(
-                      CurveTween(
-                          curve: const Interval(0.5, 1.0,
-                              curve: Curves.easeOut)),
-                    ),
-                  ),
-                  child: Text(
-                    'The Heritage Jewellery',
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w300,
-                      color: AppTheme.lightGold.withValues(alpha: 0.8),
-                      letterSpacing: 4,
                     ),
                   ),
                 ),

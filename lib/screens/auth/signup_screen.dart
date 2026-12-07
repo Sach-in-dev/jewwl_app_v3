@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../services/session_service_local.dart';
+import '../../widgets/brand_logo.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -118,13 +119,8 @@ class _SignupScreenState extends State<SignupScreen> with SingleTickerProviderSt
               child: Column(children: [
                 const SizedBox(height: 40),
                 // Logo
-                Container(width: 70, height: 70,
-                  decoration: BoxDecoration(shape: BoxShape.circle, gradient: AppTheme.goldGradient,
-                    boxShadow: [BoxShadow(color: AppTheme.primaryGold.withValues(alpha: 0.3), blurRadius: 20)]),
-                  child: const Icon(Icons.diamond, size: 34, color: Colors.white)),
-                const SizedBox(height: 20),
-                Text('VARSO', style: GoogleFonts.playfairDisplay(fontSize: 28, fontWeight: FontWeight.w700, color: AppTheme.primaryGold, letterSpacing: 8)),
-                const SizedBox(height: 8),
+                const VarsoLogo(width: 220),
+                const SizedBox(height: 12),
                 Text('Create Your Account', style: GoogleFonts.inter(fontSize: 13, color: AppTheme.lightGold.withValues(alpha: 0.6), letterSpacing: 2)),
                 const SizedBox(height: 40),
                 // Signup Form

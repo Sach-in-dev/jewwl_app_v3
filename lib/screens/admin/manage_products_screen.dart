@@ -80,7 +80,7 @@ class _ManageProductsScreenState extends State<ManageProductsScreen> {
           TextButton.icon(
             onPressed: () => Navigator.pushNamed(context, '/import-products'),
             icon: const Icon(Icons.upload_file),
-            label: const Text('Import'),
+            label: const Text('Import CSV'),
           ),
         ],
       ),

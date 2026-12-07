@@ -1,11 +1,11 @@
 {
-    "name": "jewwl_app",
-    "short_name": "jewwl_app",
+    "name": "Varso - The Heritage Jewellery",
+    "short_name": "Varso",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#1A1A2E",
+    "theme_color": "#1A1A2E",
+    "description": "Varso - The Heritage Jewellery B2B Catalog",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

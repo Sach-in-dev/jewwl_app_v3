@@ -11,6 +11,7 @@ import '../../models/product_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/catalog_store.dart';
 import '../../services/csv_import.dart';
+import '../../services/mock_data_service.dart';
 
 /// Shrinks a photo so that many of them fit on the phone.
 String? _shrink(Uint8List bytes) {
@@ -25,7 +26,7 @@ String? _shrink(Uint8List bytes) {
   return 'data:image/jpeg;base64,${base64Encode(img.encodeJpg(picture, quality: 70))}';
 }
 
-/// Add many products at once from an Excel/CSV file.
+/// Add many products at once from an Excel/CSV file or pasted spreadsheet data.
 class ImportProductsScreen extends StatefulWidget {
   const ImportProductsScreen({super.key});
   @override
@@ -34,36 +35,136 @@ class ImportProductsScreen extends StatefulWidget {
 
 class _ImportProductsScreenState extends State<ImportProductsScreen> {
   CsvResult? _csv;
-  String _csvName = '';
-  final Map<String, XFile> _photos = {}; // lower-case file name -> file
+  String _sourceLabel = '';
+  final Map<String, XFile> _photosByName = {}; // lower-case file name -> file
+  final Map<String, XFile> _photosByStem = {}; // lower-case stem -> file (unique)
+  final Set<String> _ambiguousStems = {};
   bool _busy = false;
+  int _processedCount = 0;
+  int _totalCount = 0;
 
-  void _say(String message) {
+  void _say(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message), behavior: SnackBarBehavior.floating));
+      ..showSnackBar(SnackBar(
+        content: Text(message, style: GoogleFonts.inter()),
+        backgroundColor: isError ? AppTheme.errorRed : null,
+        behavior: SnackBarBehavior.floating,
+      ));
+  }
+
+  Future<void> _downloadTemplate() async {
+    try {
+      final location = await getSaveLocation(
+        suggestedName: 'varso_products_template.csv',
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'CSV', extensions: ['csv']),
+        ],
+      );
+      if (location == null) return;
+      final bytes = Uint8List.fromList(utf8.encode(csvSample));
+      final file = XFile.fromData(
+        bytes,
+        mimeType: 'text/csv',
+        name: 'varso_products_template.csv',
+      );
+      await file.saveTo(location.path);
+      if (mounted) _say('Sample CSV saved');
+    } catch (e) {
+      debugPrint('Save template fallback to clipboard: $e');
+      await Clipboard.setData(const ClipboardData(text: csvSample));
+      if (mounted) _say('Sample CSV copied to clipboard — paste it into Excel or Sheets');
+    }
   }
 
   Future<void> _chooseCsv() async {
     try {
       final file = await openFile(acceptedTypeGroups: const [
         XTypeGroup(
-          label: 'CSV',
-          extensions: ['csv'],
-          mimeTypes: ['text/csv', 'text/comma-separated-values', 'application/csv', 'application/vnd.ms-excel', 'text/plain'],
-          uniformTypeIdentifiers: ['public.comma-separated-values-text'],
+          label: 'CSV / Spreadsheet Text',
+          extensions: ['csv', 'tsv', 'txt'],
+          mimeTypes: [
+            'text/csv',
+            'text/comma-separated-values',
+            'application/csv',
+            'application/vnd.ms-excel',
+            'text/tab-separated-values',
+            'text/plain',
+          ],
+          uniformTypeIdentifiers: [
+            'public.comma-separated-values-text',
+            'public.tab-separated-values-text',
+            'public.plain-text',
+            'public.text',
+          ],
         ),
       ]);
       if (file == null) return;
       final text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
       if (!mounted) return;
-      setState(() {
-        _csv = parseProductCsv(text);
-        _csvName = file.name;
-      });
+      _loadCsvText(text, file.name);
     } catch (e) {
       debugPrint('CSV pick failed: $e');
-      if (mounted) _say('Could not open the file.');
+      if (mounted) _say('Could not open the file.', isError: true);
+    }
+  }
+
+  Future<void> _pasteCsvDialog() async {
+    final ctrl = TextEditingController();
+    final pasted = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Paste CSV or Spreadsheet Rows',
+            style: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w600)),
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Copy rows (with headings) from Excel, Google Sheets, or WhatsApp and paste below:',
+                style: GoogleFonts.inter(fontSize: 13, color: AppTheme.textMedium),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                maxLines: 8,
+                autofocus: true,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                decoration: const InputDecoration(
+                  hintText: 'name,category,code,weight,material,photo\nGold Jhumka,Earrings,JH-101,22g,22K Gold,https://...',
+                  filled: true,
+                  fillColor: AppTheme.surfaceWhite,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryGold, foregroundColor: Colors.white),
+            child: const Text('Load Rows'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (pasted == null || pasted.trim().isEmpty || !mounted) return;
+    _loadCsvText(pasted, 'Pasted CSV');
+  }
+
+  void _loadCsvText(String text, String label) {
+    final parsed = parseProductCsv(text);
+    setState(() {
+      _csv = parsed;
+      _sourceLabel = label;
+    });
+    if (parsed.rows.isEmpty && parsed.problems.isNotEmpty) {
+      _say(parsed.problems.first, isError: true);
     }
   }
 
@@ -77,38 +178,76 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
           uniformTypeIdentifiers: ['public.image'],
         ),
       ]);
-      if (!mounted) return;
+      if (!mounted || files.isEmpty) return;
       setState(() {
         for (final f in files) {
-          _photos[f.name.toLowerCase()] = f;
+          final lower = f.name.toLowerCase();
+          _photosByName[lower] = f;
+          final dot = lower.lastIndexOf('.');
+          final stem = dot > 0 ? lower.substring(0, dot) : lower;
+          if (_photosByStem.containsKey(stem) &&
+              _photosByStem[stem]?.name.toLowerCase() != lower) {
+            _ambiguousStems.add(stem);
+            _photosByStem.remove(stem);
+          } else if (!_ambiguousStems.contains(stem)) {
+            _photosByStem[stem] = f;
+          }
         }
       });
     } catch (e) {
       debugPrint('Photo pick failed: $e');
-      if (mounted) _say('Could not open photos.');
+      if (mounted) _say('Could not open photos.', isError: true);
     }
   }
 
-  bool _isLink(String value) => value.startsWith('http://') || value.startsWith('https://');
+  bool _isLink(String value) =>
+      value.startsWith('http://') ||
+      value.startsWith('https://') ||
+      value.startsWith('data:');
+
+  XFile? _matchLocalPhoto(String ref) {
+    final clean = ref.split('/').last.split('\\').last.trim().toLowerCase();
+    if (clean.isEmpty) return null;
+    if (_photosByName.containsKey(clean)) return _photosByName[clean];
+    final dot = clean.lastIndexOf('.');
+    final stem = dot > 0 ? clean.substring(0, dot) : clean;
+    return _photosByStem[stem];
+  }
 
   /// Photo names written in the CSV that have not been selected yet.
   Set<String> get _missing => {
         for (final row in _csv?.rows ?? const <CsvRow>[])
           for (final p in row.photos)
-            if (!_isLink(p) && !_photos.containsKey(p.toLowerCase())) p,
+            if (!_isLink(p) && _matchLocalPhoto(p) == null) p,
       };
+
+  ProductModel? _findExisting(String code, List<ProductModel> pool) {
+    if (code.isEmpty) return null;
+    final lower = code.toLowerCase();
+    for (final p in pool) {
+      if (p.designCode.toLowerCase() == lower) return p;
+    }
+    return null;
+  }
 
   Future<void> _import() async {
     final rows = _csv!.rows;
-    setState(() => _busy = true);
-    // Let the "please wait" text appear before the heavy photo work.
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    setState(() {
+      _busy = true;
+      _processedCount = 0;
+      _totalCount = rows.length;
+    });
+    // Let the progress bar appear before the heavy photo work.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
     try {
       final store = CatalogStore.instance;
       await store.load();
       final cache = <String, String?>{};
       final products = <ProductModel>[];
       final stamp = DateTime.now().millisecondsSinceEpoch;
+      var newCount = 0;
+      var updatedCount = 0;
 
       for (var i = 0; i < rows.length; i++) {
         final row = rows[i];
@@ -116,12 +255,11 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
         if (category == null) throw StateError('category not saved');
 
         // A row with the same design code updates that product.
-        ProductModel? old;
-        for (final p in [...products, ...store.allProducts]) {
-          if (row.code.isNotEmpty && p.designCode.toLowerCase() == row.code.toLowerCase()) {
-            old = p;
-            break;
-          }
+        final old = _findExisting(row.code, [...products, ...store.allProducts]);
+        if (old == null) {
+          newCount++;
+        } else {
+          updatedCount++;
         }
 
         final images = <String>[];
@@ -130,18 +268,33 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
             images.add(name);
             continue;
           }
-          final key = name.toLowerCase();
-          final file = _photos[key];
+          final file = _matchLocalPhoto(name);
           if (file == null) continue;
-          if (!cache.containsKey(key)) {
-            cache[key] = await compute(_shrink, await file.readAsBytes());
+          final cacheKey = file.name.toLowerCase();
+          if (!cache.containsKey(cacheKey)) {
+            cache[cacheKey] = await compute(_shrink, await file.readAsBytes());
           }
-          final data = cache[key];
+          final data = cache[cacheKey];
           if (data != null) images.add(data);
         }
 
+        String? subId;
+        String? subName;
+        if (row.subcategory.isNotEmpty) {
+          final subs = MockDataService.getSubcategories(category.id);
+          for (final s in subs) {
+            if (s.name.toLowerCase() == row.subcategory.toLowerCase()) {
+              subId = s.id;
+              subName = s.name;
+              break;
+            }
+          }
+        } else if (old?.categoryId == category.id) {
+          subId = old?.subcategoryId;
+          subName = old?.subcategoryName;
+        }
+
         String? keep(String value, String? previous) => value.isEmpty ? previous : value;
-        final sameCategory = old?.categoryId == category.id;
         final product = ProductModel(
           id: old?.id ?? 'prod_${stamp}_$i',
           name: row.name,
@@ -149,13 +302,13 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
           description: row.description.isEmpty ? (old?.description ?? '') : row.description,
           categoryId: category.id,
           categoryName: category.name,
-          subcategoryId: sameCategory ? old?.subcategoryId : null,
-          subcategoryName: sameCategory ? old?.subcategoryName : null,
+          subcategoryId: subId,
+          subcategoryName: subName,
           imageUrls: images.isEmpty ? (old?.imageUrls ?? const []) : images,
           variations: old?.variations ?? const [],
           weight: keep(row.weight, old?.weight),
           material: keep(row.material, old?.material),
-          purity: old?.purity,
+          purity: keep(row.purity, old?.purity),
           isAvailable: old?.isAvailable ?? true,
           isFeatured: old?.isFeatured ?? true,
           isNewArrival: old?.isNewArrival ?? true,
@@ -164,27 +317,52 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
         );
         products.removeWhere((p) => p.id == product.id);
         products.add(product);
+
+        if (mounted && (i % 5 == 0 || i == rows.length - 1)) {
+          setState(() => _processedCount = i + 1);
+          await Future<void>.delayed(Duration.zero);
+        }
       }
 
       final ok = await store.saveProducts(products);
       if (!mounted) return;
       if (!ok) {
-        _say('Could not save. Storage is full - try fewer photos.');
+        _say('Could not save. Storage is full — try using image URLs or fewer local photos.',
+            isError: true);
         return;
       }
+
+      final summaryParts = <String>[
+        if (newCount > 0) '$newCount added',
+        if (updatedCount > 0) '$updatedCount updated',
+      ];
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           icon: const Icon(Icons.check_circle, color: AppTheme.accentEmerald, size: 56),
           title: Text('${products.length} ${products.length == 1 ? 'product' : 'products'} imported'),
+          content: Text(
+            summaryParts.isEmpty
+                ? 'Your catalog has been updated.'
+                : '${summaryParts.join(' • ')}.\nCustomers can browse them right away.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(fontSize: 13, color: AppTheme.textMedium),
+          ),
           actionsAlignment: MainAxisAlignment.center,
-          actions: [ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryGold, foregroundColor: Colors.white),
+              child: const Text('Done'),
+            ),
+          ],
         ),
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
       debugPrint('Import failed: $e');
-      if (mounted) _say('Import failed. Please check the file and try again.');
+      if (mounted) _say('Import failed. Please check the CSV file and try again.', isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -197,64 +375,168 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
     }
     final csv = _csv;
     final missing = _missing;
+    final existing = CatalogStore.instance.allProducts;
+    final updateCount = csv == null
+        ? 0
+        : csv.rows.where((r) => _findExisting(r.code, existing) != null).length;
+    final addCount = csv == null ? 0 : csv.rows.length - updateCount;
+
     return Scaffold(
       backgroundColor: AppTheme.backgroundCream,
       appBar: AppBar(
         backgroundColor: AppTheme.surfaceWhite,
-        title: Text('Import from Excel', style: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w600)),
+        title: Text('Import Products (CSV)', style: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w600)),
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            Text('Make a list in Excel with these headings, then save it as CSV.',
-                style: GoogleFonts.inter(fontSize: 14, height: 1.4)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(12),
-              color: AppTheme.surfaceWhite,
-              child: SelectableText(csvSample, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+            _stepCard(
+              step: '1',
+              title: 'Prepare your spreadsheet',
+              subtitle: 'Only "name" and "category" columns are required. Put website or Google Drive photo links in "photo", or attach photo files in Step 3.',
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.backgroundCream.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.primaryGold.withValues(alpha: 0.2)),
+                  ),
+                  child: const SelectableText(
+                    csvSample,
+                    style: TextStyle(fontFamily: 'monospace', fontSize: 11),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _downloadTemplate,
+                    icon: const Icon(Icons.download_outlined, size: 18),
+                    label: const Text('Download Sample CSV'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primaryGold,
+                      side: const BorderSide(color: AppTheme.primaryGold),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    ),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('Copy sample'),
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            await Clipboard.setData(const ClipboardData(text: csvSample));
+                            if (mounted) _say('Sample copied');
+                          },
+                  ),
+                ]),
+              ]),
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                icon: const Icon(Icons.copy, size: 18),
-                label: const Text('Copy example'),
-                onPressed: () async {
-                  await Clipboard.setData(const ClipboardData(text: csvSample));
-                  if (mounted) _say('Example copied');
-                },
+            const SizedBox(height: 12),
+            _stepCard(
+              step: '2',
+              title: 'Upload CSV or paste rows',
+              subtitle: csv == null
+                  ? 'Supports .csv, .tsv, Excel CSV (comma or semicolon), or pasted Google Sheets rows.'
+                  : 'Loaded: $_sourceLabel',
+              child: Row(children: [
+                Expanded(
+                  flex: 3,
+                  child: _actionButton(
+                    Icons.upload_file_outlined,
+                    csv == null ? 'Choose CSV File' : 'Change File',
+                    _chooseCsv,
+                    primary: csv == null,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: _actionButton(
+                    Icons.content_paste_outlined,
+                    'Paste CSV',
+                    _pasteCsvDialog,
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            _stepCard(
+              step: '3',
+              title: 'Attach local photos (optional)',
+              subtitle: 'Skip this if your CSV already has https:// image URLs.',
+              child: _actionButton(
+                Icons.photo_library_outlined,
+                _photosByName.isEmpty
+                    ? 'Select Product Photos'
+                    : '${_photosByName.length} local ${_photosByName.length == 1 ? 'photo' : 'photos'} selected',
+                _choosePhotos,
               ),
             ),
-            const Text('Only name and category are required.'),
-            const SizedBox(height: 20),
-            _bigButton(Icons.table_chart_outlined, csv == null ? '1. Choose CSV file' : _csvName, _chooseCsv),
-            const SizedBox(height: 12),
-            _bigButton(
-                Icons.photo_library_outlined,
-                _photos.isEmpty ? '2. Choose photos (optional)' : '${_photos.length} photos selected',
-                _choosePhotos),
             if (csv != null) ...[
-              const SizedBox(height: 20),
-              Text('${csv.rows.length} products found',
-                  style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w700)),
-              for (final problem in csv.problems)
-                Text(problem, style: const TextStyle(color: AppTheme.errorRed)),
-              if (missing.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                      'Photos not selected yet: ${missing.take(6).join(', ')}${missing.length > 6 ? '...' : ''}',
-                      style: const TextStyle(color: AppTheme.errorRed)),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceWhite,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.primaryGold.withValues(alpha: 0.2)),
                 ),
-              for (final row in csv.rows.take(20))
-                ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(row.name),
-                    subtitle: Text(row.category)),
-              if (csv.rows.length > 20) Text('...and ${csv.rows.length - 20} more'),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                        'Preview (${csv.rows.length} ${csv.rows.length == 1 ? 'product' : 'products'})',
+                        style: GoogleFonts.playfairDisplay(fontSize: 18, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (addCount > 0) _pill('$addCount new', AppTheme.accentEmerald),
+                    if (updateCount > 0) ...[
+                      const SizedBox(width: 6),
+                      _pill('$updateCount update', AppTheme.primaryGold),
+                    ],
+                  ]),
+                  if (csv.problems.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    for (final problem in csv.problems.take(5))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(problem, style: const TextStyle(color: AppTheme.errorRed, fontSize: 12)),
+                      ),
+                    if (csv.problems.length > 5)
+                      Text('...and ${csv.problems.length - 5} more warnings',
+                          style: const TextStyle(color: AppTheme.errorRed, fontSize: 12)),
+                  ],
+                  if (missing.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF3CD),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'Missing local photos (select in Step 3 or import without them): ${missing.take(5).join(', ')}${missing.length > 5 ? '...' : ''}',
+                        style: const TextStyle(color: Color(0xFF856404), fontSize: 12),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  const Divider(height: 1),
+                  for (final row in csv.rows.take(25)) _previewRow(row, existing),
+                  if (csv.rows.length > 25)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text('...and ${csv.rows.length - 25} more products',
+                          style: GoogleFonts.inter(fontSize: 12, color: AppTheme.textLight)),
+                    ),
+                ]),
+              ),
             ],
+            const SizedBox(height: 24),
           ]),
         ),
       ),
@@ -263,14 +545,39 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: SizedBox(
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: _busy ? null : _import,
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryGold, foregroundColor: Colors.white),
-                    child: Text(_busy ? 'Please wait...' : 'IMPORT ${csv.rows.length} PRODUCTS',
-                        style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700)),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 608),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_busy && _totalCount > 0) ...[
+                          LinearProgressIndicator(
+                            value: _processedCount / _totalCount,
+                            color: AppTheme.primaryGold,
+                            backgroundColor: AppTheme.paleGold,
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                        SizedBox(
+                          width: double.infinity,
+                          height: 54,
+                          child: ElevatedButton.icon(
+                            onPressed: _busy ? null : _import,
+                            icon: Icon(_busy ? Icons.hourglass_top : Icons.check_circle_outline),
+                            label: Text(
+                              _busy
+                                  ? 'IMPORTING $_processedCount / $_totalCount...'
+                                  : 'IMPORT ${csv.rows.length} ${csv.rows.length == 1 ? 'PRODUCT' : 'PRODUCTS'}',
+                              style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryGold, foregroundColor: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -278,15 +585,98 @@ class _ImportProductsScreenState extends State<ImportProductsScreen> {
     );
   }
 
-  Widget _bigButton(IconData icon, String label, VoidCallback onPressed) => OutlinedButton.icon(
-        onPressed: _busy ? null : onPressed,
-        icon: Icon(icon),
-        label: Text(label, overflow: TextOverflow.ellipsis),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppTheme.primaryGold,
-          backgroundColor: AppTheme.surfaceWhite,
-          side: const BorderSide(color: AppTheme.primaryGold, width: 1.5),
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+  Widget _previewRow(CsvRow row, List<ProductModel> existing) {
+    final isUpdate = _findExisting(row.code, existing) != null;
+    final hasReadyPhoto = row.photos.any((p) => _isLink(p) || _matchLocalPhoto(p) != null);
+    final details = [
+      row.category,
+      if (row.code.isNotEmpty) row.code,
+      if (row.weight.isNotEmpty) row.weight,
+      if (row.material.isNotEmpty) row.material,
+    ].join(' • ');
+
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(vertical: 2),
+      leading: CircleAvatar(
+        radius: 18,
+        backgroundColor: (hasReadyPhoto ? AppTheme.accentEmerald : AppTheme.paleGold).withValues(alpha: 0.2),
+        child: Icon(
+          hasReadyPhoto ? Icons.photo_outlined : Icons.diamond_outlined,
+          size: 18,
+          color: hasReadyPhoto ? AppTheme.accentEmerald : AppTheme.primaryGold,
         ),
+      ),
+      title: Text(row.name, style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600)),
+      subtitle: Text(details, style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textLight)),
+      trailing: _pill(isUpdate ? 'Update' : 'New', isUpdate ? AppTheme.primaryGold : AppTheme.accentEmerald),
+    );
+  }
+
+  Widget _stepCard({
+    required String step,
+    required String title,
+    required String subtitle,
+    required Widget child,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceWhite,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.primaryGold.withValues(alpha: 0.16)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleAvatar(
+            radius: 13,
+            backgroundColor: AppTheme.primaryGold,
+            child: Text(step, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(title, style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600))),
+        ]),
+        const SizedBox(height: 6),
+        Text(subtitle, style: GoogleFonts.inter(fontSize: 12, color: AppTheme.textMedium, height: 1.4)),
+        const SizedBox(height: 12),
+        child,
+      ]),
+    );
+  }
+
+  Widget _actionButton(IconData icon, String label, VoidCallback onPressed, {bool primary = false}) {
+    if (primary) {
+      return ElevatedButton.icon(
+        onPressed: _busy ? null : onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(label, overflow: TextOverflow.ellipsis),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppTheme.primaryGold,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+        ),
+      );
+    }
+    return OutlinedButton.icon(
+      onPressed: _busy ? null : onPressed,
+      icon: Icon(icon, size: 18),
+      label: Text(label, overflow: TextOverflow.ellipsis),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppTheme.primaryGold,
+        backgroundColor: AppTheme.surfaceWhite,
+        side: const BorderSide(color: AppTheme.primaryGold, width: 1.5),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+      ),
+    );
+  }
+
+  Widget _pill(String label, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(label,
+            style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
       );
 }

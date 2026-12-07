@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/app_image.dart';
+import '../../widgets/brand_logo.dart';
 import '../../config/theme.dart';
 import '../../providers/catalog_provider.dart';
 import '../../providers/cart_provider.dart';
@@ -149,16 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return SliverAppBar(
       floating: true, backgroundColor: AppTheme.surfaceWhite, elevation: 0,
       toolbarHeight: 70, automaticallyImplyLeading: false,
-      title: Row(children: [
-        Container(width: 40, height: 40,
-          decoration: BoxDecoration(shape: BoxShape.circle, gradient: AppTheme.goldGradient),
-          child: const Icon(Icons.diamond, color: Colors.white, size: 20)),
-        const SizedBox(width: 12),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('VARSO', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.textDark, letterSpacing: 3)),
-          Text('The Heritage Jewellery', style: GoogleFonts.inter(fontSize: 10, color: AppTheme.primaryGold, letterSpacing: 1)),
-        ]),
-      ]),
+      title: const VarsoLogo(height: 40),
       actions: [
         IconButton(icon: const Icon(Icons.search, color: AppTheme.textDark), onPressed: () => Navigator.pushNamed(context, '/search')),
         Stack(children: [

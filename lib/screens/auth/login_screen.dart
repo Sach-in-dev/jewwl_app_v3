@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_service_local.dart';
+import '../../widgets/brand_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -87,15 +88,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
               child: Column(children: [
                 const SizedBox(height: 60),
                 // Logo
-                Container(width: 80, height: 80,
-                  decoration: BoxDecoration(shape: BoxShape.circle, gradient: AppTheme.goldGradient,
-                    boxShadow: [BoxShadow(color: AppTheme.primaryGold.withValues(alpha: 0.3), blurRadius: 20, spreadRadius: 2)]),
-                  child: const Icon(Icons.diamond, size: 40, color: Colors.white)),
-                const SizedBox(height: 24),
-                Text('VARSO', style: GoogleFonts.playfairDisplay(fontSize: 32, fontWeight: FontWeight.w700, color: AppTheme.primaryGold, letterSpacing: 8)),
-                const SizedBox(height: 8),
-                Text('The Heritage Jewellery', style: GoogleFonts.inter(fontSize: 13, color: AppTheme.lightGold.withValues(alpha: 0.6), letterSpacing: 2)),
-                const SizedBox(height: 60),
+                const VarsoLogo(width: 240),
+                const SizedBox(height: 48),
                 // Login Form
                 Container(padding: const EdgeInsets.all(28),
                   decoration: BoxDecoration(color: const Color(0xFF252540),
