@@ -8,8 +8,12 @@ import '../services/local_database.dart';
 class CartProvider extends ChangeNotifier {
   final List<CartItemModel> _items = [];
   bool _mutatedLocally = false;
+  int _loadGeneration = 0;
+  String _activeOwnerKey = '';
+  String? _syncedAuthOwner;
   CartActivityService? _activityService;
   AuthService? _authService;
+  bool _disposed = false;
 
   List<CartItemModel> get items => List.unmodifiable(_items);
   int get itemCount => _items.length;
@@ -17,19 +21,59 @@ class CartProvider extends ChangeNotifier {
   bool get isEmpty => _items.isEmpty;
 
   CartProvider() {
-    _loadCart();
+    _loadCartForOwner('', ++_loadGeneration);
   }
 
-  // Set services for activity logging (called from HomeScreen or main)
+  /// Bind [CartActivityService] and [AuthService], keeping cart items scoped
+  /// to the currently signed-in account.
   void setServices(CartActivityService activityService, AuthService authService) {
     _activityService = activityService;
-    _authService = authService;
+    if (_authService != authService) {
+      _authService?.removeListener(_onAuthChanged);
+      _authService = authService;
+      authService.addListener(_onAuthChanged);
+    }
+    _syncForAuth(deferNotify: true);
   }
 
-  Future<void> _loadCart() async {
+  void _onAuthChanged() {
+    _syncForAuth(deferNotify: false);
+  }
+
+  void _syncForAuth({required bool deferNotify}) {
+    final auth = _authService;
+    if (auth == null || _disposed) return;
+    final nextKey = auth.activeCartKey;
+    if (_syncedAuthOwner == nextKey) return;
+
+    _syncedAuthOwner = nextKey;
+    _activeOwnerKey = nextKey;
+    _mutatedLocally = false;
+    final gen = ++_loadGeneration;
+    final hadItems = _items.isNotEmpty;
+    _items.clear();
+
+    if (hadItems) {
+      if (deferNotify) {
+        Future.microtask(() {
+          if (!_disposed) notifyListeners();
+        });
+      } else {
+        notifyListeners();
+      }
+    }
+
+    if (nextKey.isEmpty) return;
+    _loadCartForOwner(nextKey, gen);
+  }
+
+  Future<void> _loadCartForOwner(String ownerKey, int gen) async {
     try {
-      final list = await LocalDatabase.instance.loadCartItems();
-      if (!_mutatedLocally && list.isNotEmpty) {
+      final list = await LocalDatabase.instance.loadCartItems(userPhone: ownerKey);
+      if (!_disposed &&
+          gen == _loadGeneration &&
+          !_mutatedLocally &&
+          list.isNotEmpty) {
         _items
           ..clear()
           ..addAll(list);
@@ -42,11 +86,19 @@ class CartProvider extends ChangeNotifier {
 
   Future<void> _saveCart() async {
     _mutatedLocally = true;
+    final ownerKey = _authService?.activeCartKey ?? _activeOwnerKey;
     try {
-      await LocalDatabase.instance.saveCartItems(_items);
+      await LocalDatabase.instance.saveCartItems(_items, userPhone: ownerKey);
     } catch (e) {
       debugPrint('Error saving cart: $e');
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _authService?.removeListener(_onAuthChanged);
+    super.dispose();
   }
 
   void _logActivity(String productName, String designCode, String categoryName, String action, int quantity) {

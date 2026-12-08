@@ -30,10 +30,15 @@ class VarsoApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthService()),
         ChangeNotifierProvider(create: (_) => CatalogProvider()),
-        ChangeNotifierProvider(lazy: false, create: (_) => CartProvider()),
         ChangeNotifierProvider(lazy: false, create: (_) => EnquiryService()),
         ChangeNotifierProvider(lazy: false, create: (_) => SessionService()),
         ChangeNotifierProvider(lazy: false, create: (_) => CartActivityService()),
+        ChangeNotifierProxyProvider2<AuthService, CartActivityService, CartProvider>(
+          lazy: false,
+          create: (_) => CartProvider(),
+          update: (_, auth, activity, cart) =>
+              (cart ?? CartProvider())..setServices(activity, auth),
+        ),
       ],
       child: MaterialApp(
         title: 'Varso - The Heritage Jewellery',

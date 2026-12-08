@@ -19,7 +19,7 @@ class LocalDatabase {
   LocalDatabase._();
   static final LocalDatabase instance = LocalDatabase._();
 
-  static const int _version = 1;
+  static const int _version = 2;
   static const String _dbName = 'varso_catalog.db';
 
   // Legacy / Web-fallback keys
@@ -58,6 +58,17 @@ class LocalDatabase {
         version: _version,
         onCreate: (db, version) async {
           await _createTables(db);
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            final cols = await db.rawQuery('PRAGMA table_info(cart_items)');
+            final hasUserPhone = cols.any((c) => c['name'] == 'userPhone');
+            if (!hasUserPhone) {
+              await db.execute(
+                "ALTER TABLE cart_items ADD COLUMN userPhone TEXT NOT NULL DEFAULT ''",
+              );
+            }
+          }
         },
       );
       await _migrateLegacyPrefsIfNeeded(_db!);
@@ -129,6 +140,7 @@ class LocalDatabase {
     await db.execute('''
       CREATE TABLE cart_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        userPhone TEXT NOT NULL DEFAULT '',
         productId TEXT NOT NULL,
         productName TEXT NOT NULL,
         designCode TEXT NOT NULL,
@@ -433,32 +445,49 @@ class LocalDatabase {
 
   // ─── Cart Items ──────────────────────────────────────────────────────────
 
-  Future<List<CartItemModel>> loadCartItems() async {
+  static String _prefsCartKey(String userPhone) {
+    final normalized = userPhone.trim();
+    return normalized.isEmpty ? _cartKey : '${_cartKey}_$normalized';
+  }
+
+  Future<List<CartItemModel>> loadCartItems({String userPhone = ''}) async {
     await init();
+    final owner = userPhone.trim();
     if (_usePrefsFallback) {
       final prefs = await SharedPreferences.getInstance();
-      final data = prefs.getString(_cartKey);
+      final data = prefs.getString(_prefsCartKey(owner));
       if (data == null) return [];
       final List<dynamic> list = jsonDecode(data);
       return list
           .map((e) => CartItemModel.fromMap(Map<String, dynamic>.from(e as Map)))
           .toList();
     }
-    final rows = await _db!.query('cart_items', orderBy: 'id ASC');
+    final rows = await _db!.query(
+      'cart_items',
+      where: 'userPhone = ?',
+      whereArgs: [owner],
+      orderBy: 'id ASC',
+    );
     return rows.map((r) => CartItemModel.fromMap(r)).toList();
   }
 
-  Future<void> saveCartItems(List<CartItemModel> items) async {
+  Future<void> saveCartItems(List<CartItemModel> items, {String userPhone = ''}) async {
     await init();
+    final owner = userPhone.trim();
     if (_usePrefsFallback) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cartKey, jsonEncode(items.map((i) => i.toMap()).toList()));
+      await prefs.setString(
+        _prefsCartKey(owner),
+        jsonEncode(items.map((i) => i.toMap()).toList()),
+      );
       return;
     }
     await _db!.transaction((txn) async {
-      await txn.delete('cart_items');
+      await txn.delete('cart_items', where: 'userPhone = ?', whereArgs: [owner]);
       for (final item in items) {
-        await txn.insert('cart_items', item.toMap());
+        final row = Map<String, dynamic>.from(item.toMap());
+        row['userPhone'] = owner;
+        await txn.insert('cart_items', row);
       }
     });
   }

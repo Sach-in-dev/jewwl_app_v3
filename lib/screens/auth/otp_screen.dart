@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../../config/constants.dart';
 import '../../config/theme.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_service_local.dart';
@@ -18,6 +19,8 @@ class _OtpScreenState extends State<OtpScreen> with TickerProviderStateMixin {
   bool _isVerified = false;
   int _resendTimer = 30;
   bool _canResend = false;
+  bool _didAutofillOtp = false;
+  bool _suppressControllerNotify = false;
   late AnimationController _timerController;
 
   @override
@@ -25,11 +28,43 @@ class _OtpScreenState extends State<OtpScreen> with TickerProviderStateMixin {
     super.initState();
     _startResendTimer();
     _otpController.addListener(() {
-      if (mounted) setState(() {});
+      if (mounted && !_suppressControllerNotify) setState(() {});
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _otpFocus.requestFocus();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didAutofillOtp) {
+      _didAutofillOtp = true;
+      _suppressControllerNotify = true;
+      _autofillOtpForPhone();
+      _suppressControllerNotify = false;
+    }
+  }
+
+  String _extractPhoneNumber() {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is Map) {
+      return (args['phone'] ?? '').toString();
+    } else if (args is String) {
+      return args;
+    }
+    return '';
+  }
+
+  void _autofillOtpForPhone() {
+    final normalized = _extractPhoneNumber().replaceAll(RegExp(r'[\s\-]'), '');
+    final otp = normalized == AppConstants.demoAdminPhone
+        ? AppConstants.demoAdminOtp
+        : AppConstants.demoUserOtp;
+    _otpController.value = TextEditingValue(
+      text: otp,
+      selection: TextSelection.collapsed(offset: otp.length),
+    );
   }
 
   void _startResendTimer() {
@@ -60,14 +95,7 @@ class _OtpScreenState extends State<OtpScreen> with TickerProviderStateMixin {
 
     final auth = context.read<AuthService>();
     final session = context.read<SessionService>();
-    final args = ModalRoute.of(context)?.settings.arguments;
-    String phoneNumber = '';
-
-    if (args is Map) {
-      phoneNumber = args['phone'] ?? '';
-    } else if (args is String) {
-      phoneNumber = args;
-    }
+    final phoneNumber = _extractPhoneNumber();
 
     final success = await auth.verifyOTP(otp);
     if (mounted && !success) {
@@ -95,16 +123,11 @@ class _OtpScreenState extends State<OtpScreen> with TickerProviderStateMixin {
 
   void _resendOTP() {
     if (!_canResend) return;
-    final args = ModalRoute.of(context)?.settings.arguments;
-    String phoneNumber = '';
-    if (args is Map) {
-      phoneNumber = args['phone'] ?? '';
-    } else if (args is String) {
-      phoneNumber = args;
-    }
+    final phoneNumber = _extractPhoneNumber();
     if (phoneNumber.isNotEmpty) {
       context.read<AuthService>().sendOTP(phoneNumber);
     }
+    _autofillOtpForPhone();
     _timerController.dispose();
     _startResendTimer();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -159,9 +182,6 @@ class _OtpScreenState extends State<OtpScreen> with TickerProviderStateMixin {
               decoration: const InputDecoration(
                 border: InputBorder.none, filled: false, counterText: '',
                 contentPadding: EdgeInsets.zero),
-              onChanged: (v) {
-                if (v.length == 6) _verifyOTP(v);
-              },
             ),
           ),
         ),

@@ -10,8 +10,10 @@ class AuthService extends ChangeNotifier {
 
   bool _pendingOtp = false;
   bool _pendingAdmin = false;
+  String? _pendingPhone;
   bool _loggedIn = false;
   bool _isAdmin = false;
+  String? _loggedInPhone;
 
   UserModel? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
@@ -20,6 +22,16 @@ class AuthService extends ChangeNotifier {
   bool get isAdmin => _isAdmin;
   bool get isAdminLoggedIn => _isAdmin;
   String? get errorMessage => _errorMessage;
+
+  /// Normalized phone key used to isolate cart storage per signed-in account.
+  /// Returns `''` when signed out.
+  String get activeCartKey {
+    if (!_loggedIn && _currentUser == null) return '';
+    if (_isAdmin) return AppConstants.demoAdminPhone;
+    final phone = (_currentUser?.phone ?? _loggedInPhone ?? '')
+        .replaceAll(RegExp(r'[\s\-]'), '');
+    return phone.isNotEmpty ? phone : 'user';
+  }
 
   void setCurrentUser(UserModel user) {
     _currentUser = user;
@@ -32,6 +44,7 @@ class AuthService extends ChangeNotifier {
 
     final normalized = phoneNumber.replaceAll(RegExp(r'[\s\-]'), '');
     _pendingOtp = true;
+    _pendingPhone = normalized;
     _pendingAdmin = normalized == AppConstants.demoAdminPhone;
     _isLoading = false;
     notifyListeners();
@@ -49,6 +62,13 @@ class AuthService extends ChangeNotifier {
     if (otp == expected) {
       _loggedIn = true;
       _isAdmin = _pendingAdmin;
+      _loggedInPhone = _pendingPhone;
+      if (_pendingAdmin ||
+          (_currentUser != null &&
+              _currentUser!.phone.replaceAll(RegExp(r'[\s\-]'), '') !=
+                  _pendingPhone)) {
+        _currentUser = null;
+      }
       _errorMessage = null;
       notifyListeners();
       return true;
@@ -62,8 +82,10 @@ class AuthService extends ChangeNotifier {
   Future<void> signOut() async {
     _pendingOtp = false;
     _pendingAdmin = false;
+    _pendingPhone = null;
     _loggedIn = false;
     _isAdmin = false;
+    _loggedInPhone = null;
     _currentUser = null;
     _errorMessage = null;
     notifyListeners();
